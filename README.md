@@ -16,8 +16,8 @@ Stand 0.1.0:
 | Home von `hv-db`: Umgebung, Liste der Datenbanken, Podman-Speicher | `<pool>/hv/db` → `/srv/hv/db` |
 | Datenverzeichnis (`/var/lib/postgresql`, darin `18/docker`) | `<pool>/hv/db/data` (recordsize 16K) |
 | Passwort des Superusers `postgres` (Secret `postgres_admin`) | `/srv/hv/db/postgres.env` (0600) |
-| Datenbanken aller aktiven Module mit Passwort (`databases`, havora-core ≥ 0.11.1) | `/srv/hv/db/databases` (0600) |
-| Quadlets | `/etc/containers/systemd/users/<UID>/havora-db-postgres{,-accounts}.container` |
+| Datenbanken aller aktiven Module mit Passwort (`databases`, havora-core ≥ 0.11.1) | `/srv/hv/db/accounts/databases` (0600) |
+| Quadlet | `/etc/containers/systemd/users/<UID>/havora-db-postgres.container` |
 | Dienst in `havora status`: „Datenbank“ | `module/bin/status` |
 
 ## Datenbanken der Module (Schnittstelle)
@@ -29,7 +29,7 @@ requires: [host, db]
 databases: [synapse, mas]
 ```
 
-- `havora apply` erzeugt je Datenbank das Passwort `db_<name>` und schreibt die Liste nach `/srv/hv/db/databases`. Ändert sie sich, läuft `havora-db-postgres-accounts` neu, bevor die Container späterer Module starten; ebenso nach jedem Start von PostgreSQL.
+- `havora apply` erzeugt je Datenbank das Passwort `db_<name>` und schreibt die Liste nach `/srv/hv/db/accounts/databases`. Abgeglichen wird mit `scripts/accounts` per `podman exec` im Container: als `ExecStartPost` nach jedem Start (der Dienst gilt erst danach als bereit, Module starten also nie vor ihren Datenbanken) und als `ExecReload`, wenn sich die Liste ändert (ohne Neustart, vor den Containern späterer Module). Ein separater Einmal-Container lief asynchron (`Wants=`) und hätte Synapse beim ersten `apply` scheitern lassen (im E2E gesehen).
 - Je Eintrag: Rolle `<name>` (LOGIN, ohne Sonderrechte, Passwort scram-sha-256, Kommentar `havora`), Datenbank `<name>` mit der Rolle als Eigentümer, `UTF8`, Sortierung `C` (Synapse verlangt sie; einheitlich für alle). `CONNECT`/`TEMP` nur für die Rolle, `PUBLIC` hat keinen Zugang.
 - Rollen mit Kennzeichen, die kein aktives Modul mehr nennt, bekommen `NOLOGIN`; die Daten bleiben.
 - Im Modul liefert `database()` Name, Nutzer, Passwort, Host `127.0.0.1` und Port 5432. Container erreichen den Host über `Network=pasta:--map-host-loopback,169.254.1.3` unter `169.254.1.3:5432`.

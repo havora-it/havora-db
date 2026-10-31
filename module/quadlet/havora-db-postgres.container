@@ -8,8 +8,6 @@ Description=Havora: Gemeinsames PostgreSQL
 After=network-online.target
 # Nur mit eingehängtem Datenverzeichnis (db/data)
 ConditionPathIsMountPoint=%h/data
-# Rollen und Datenbanken der Module nach jedem Start abgleichen
-Wants=havora-db-postgres-accounts.service
 
 [Container]
 Image=registry.havora-it.de/havora-db/postgres:{{ major }}
@@ -22,6 +20,9 @@ PublishPort=127.0.0.1:5432:5432/tcp
 User=999:999
 Volume=%h/data:/var/lib/postgresql
 EnvironmentFile=%h/postgres.env
+# Liste der Datenbanken (0600 hv-db) und Abgleich (scripts/accounts)
+Volume=%h/accounts:/etc/havora:ro
+Volume=/usr/share/havora/modules/db/scripts/accounts:/usr/local/sbin/havora-db-accounts:ro
 Environment=TZ={{ config.customer.timezone }}
 # Bei der Einrichtung: lokal nur peer (Superuser im Container), über TCP
 # nur mit Passwort
@@ -47,6 +48,12 @@ AutoUpdate=registry
 # Datenverzeichnis der Hauptversion für UID 999; das Dataset selbst darf
 # 999 nur durchqueren (0751)
 ExecStartPre=/bin/sh -c 'chmod 0751 %h/data && podman unshare install -d -o 999 -g 999 -m 0700 %h/data/{{ major }}'
+# Rollen und Datenbanken der Module abgleichen, bevor der Dienst als
+# bereit gilt (nach healthy), und beim Neuladen (geänderte Liste, ohne
+# Neustart). Als root im Container (= hv-db): nur so ist die Liste lesbar;
+# psql meldet sich über TCP mit dem Passwort aus der Umgebung an
+ExecStartPost=podman exec -u 0 havora-db-postgres sh /usr/local/sbin/havora-db-accounts
+ExecReload=podman exec -u 0 havora-db-postgres sh /usr/local/sbin/havora-db-accounts
 Restart=on-failure
 RestartSec=10s
 TimeoutStartSec=300

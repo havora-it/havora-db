@@ -54,7 +54,11 @@ def test_module_contract():
     assert {q["file"] for q in META["quadlets"]} == {p.name for p in (MODULE / "quadlet").iterdir()}
     for entry in META["files"]:
         assert entry["mode"] == "0600" and entry["owner"] == "hv-db"
-        assert entry["reload"] == ["havora-db-postgres-accounts.service"] and entry["restart"] is True
+        assert entry["reload"] == ["havora-db-postgres.service"]
+    files = {e["template"]: e for e in META["files"]}
+    # Neue Liste: neu laden (Abgleich ohne Neustart); Umgebung: Neustart
+    assert "restart" not in files["databases.j2"] and files["postgres.env.j2"]["restart"] is True
+    assert files["databases.j2"]["dest"] == "{{ home }}/accounts/databases"
     assert os.access(MODULE / "bin/status", os.X_OK) and os.access(MODULE / "scripts/accounts", os.X_OK)
 
 
@@ -95,15 +99,11 @@ def test_quadlet_postgres():
 
 
 def test_quadlet_accounts():
-    text = render("havora-db-postgres-accounts.container", quadlet=True)
-    q = parse(text)
-    assert q["Service"]["Type"] == "oneshot" and q["Service"]["RemainAfterExit"] == "yes"
-    assert q["Container"]["Network"] == "havora-db-postgres.container"
-    assert q["Container"]["ContainerName"] == "havora-db-postgres-accounts"
-    assert "%h/databases:/etc/havora/databases:ro" in text
-    assert "PublishPort" not in text and "geheim-" not in text
-    # Liste 0600 hv-db: nur root im Container (= hv-db) liest sie
-    assert q["Container"]["User"] == "0:0"
+    q = parse(render("havora-db-postgres.container", quadlet=True))
+    sync = "podman exec -u 0 havora-db-postgres sh /usr/local/sbin/havora-db-accounts"
+    assert q["Service"]["ExecStartPost"] == sync and q["Service"]["ExecReload"] == sync
+    text = render("havora-db-postgres.container", quadlet=True)
+    assert "Volume=%h/accounts:/etc/havora:ro" in text
 
 
 def test_accounts_script_syntax_and_rules():

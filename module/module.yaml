@@ -2,8 +2,9 @@
 # Anwendung eigene DB“): rootless im Container havora-db-postgres des
 # Dienstnutzers hv-db, nur auf 127.0.0.1:5432. Module nennen ihre
 # Datenbanken in module.yaml (databases, havora-core >= 0.11.1); havora-db
-# legt je Eintrag Rolle und Datenbank an (Container
-# havora-db-postgres-accounts) und setzt das Passwort aus db_<name>.
+# legt je Eintrag Rolle und Datenbank an und setzt das Passwort aus
+# db_<name> (scripts/accounts im Container, beim Start und beim Neuladen
+# von havora-db-postgres, jeweils bevor der Dienst als bereit gilt).
 name: db
 package: havora-db
 # Gehört zur Basis (havora-base); aktiv, sobald das Paket installiert ist,
@@ -26,22 +27,22 @@ status_checks:
   # Datenbank erreichbar, Rollen und Datenbanken der Module angelegt
   - run: bin/status
 files:
-  # Passwort des Superusers für die Einrichtung und für
-  # havora-db-postgres-accounts (0600)
+  # Passwort des Superusers für die Einrichtung und den Abgleich der
+  # Rollen (0600); die Umgebung liest Podman nur beim Start
   - template: postgres.env.j2
     dest: "{{ home }}/postgres.env"
     mode: "0600"
     owner: hv-db
-    reload: [havora-db-postgres-accounts.service]
+    reload: [havora-db-postgres.service]
     restart: true
-  # Datenbanken aller aktiven Module mit Passwort (databases); jede Änderung
-  # legt sie neu an bzw. setzt die Passwörter, bevor spätere Module starten
+  # Datenbanken aller aktiven Module mit Passwort (databases). Jede
+  # Änderung lädt havora-db-postgres neu (ExecReload: Abgleich ohne
+  # Neustart), bevor spätere Module starten. Verzeichnis statt Datei
+  # eingebunden: apply ersetzt die Datei, eine eingebundene Datei bliebe alt
   - template: databases.j2
-    dest: "{{ home }}/databases"
+    dest: "{{ home }}/accounts/databases"
     mode: "0600"
     owner: hv-db
-    reload: [havora-db-postgres-accounts.service]
-    restart: true
+    reload: [havora-db-postgres.service]
 quadlets:
   - file: havora-db-postgres.container
-  - file: havora-db-postgres-accounts.container

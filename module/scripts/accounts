@@ -1,7 +1,7 @@
 #!/bin/sh
-# Rollen und Datenbanken der Module im gemeinsamen PostgreSQL (im Container
-# havora-db-postgres-accounts, nach jedem Start von PostgreSQL und nach
-# jeder Änderung der Liste).
+# Rollen und Datenbanken der Module im gemeinsamen PostgreSQL (podman exec
+# im Container havora-db-postgres: ExecStartPost nach jedem Start und
+# ExecReload nach jeder Änderung der Liste).
 #
 # Liste in /etc/havora/databases (havora apply, templates/databases.j2):
 # Zeilen "<name> <passwort>", # für Kommentare. Je Eintrag:

@@ -3,8 +3,9 @@
 
 Prüft nur lesend: PostgreSQL nimmt auf 127.0.0.1:5432 Verbindungen an
 (Startpaket des PostgreSQL-Protokolls, Antwort „Passwort verlangt“) und
-havora-db-postgres-accounts hat die Datenbanken der Module angelegt
-(Unit aktiv beim Dienstnutzer hv-db). Ausgabe im Format des
+havora-db-postgres ist aktiv beim Dienstnutzer hv-db (der Abgleich der
+Datenbanken der Module ist Teil seines Starts; scheitert er, ist die Unit
+nicht aktiv). Ausgabe im Format des
 Checkmk-Local-Checks ohne Präfix.
 """
 import os
@@ -15,7 +16,7 @@ from pathlib import Path
 
 HOME = Path(os.environ.get("HAVORA_HOME", "/srv/hv/db"))
 PORT = int(os.environ.get("HAVORA_DB_PORT", "5432"))
-UNIT = "havora-db-postgres-accounts.service"
+UNIT = "havora-db-postgres.service"
 
 
 def databases():
@@ -64,7 +65,7 @@ def main():
         return
     if names and not accounts_active():
         print(f'2 "Datenbank" databases={len(names)} PostgreSQL bereit, aber {UNIT} nicht aktiv: '
-              'Datenbanken der Module evtl. nicht angelegt (havora logs db-postgres-accounts)')
+              'Datenbanken der Module evtl. nicht angelegt (havora logs db-postgres)')
         return
     text = ", ".join(names) if names else "keine"
     print(f'0 "Datenbank" databases={len(names)} PostgreSQL bereit, Datenbanken der Module: {text}')
