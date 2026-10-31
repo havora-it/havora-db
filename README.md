@@ -16,13 +16,13 @@ Stand 0.1.0:
 | Home von `hv-db`: Umgebung, Liste der Datenbanken, Podman-Speicher | `<pool>/hv/db` → `/srv/hv/db` |
 | Datenverzeichnis (`/var/lib/postgresql`, darin `18/docker`) | `<pool>/hv/db/data` (recordsize 16K) |
 | Passwort des Superusers `postgres` (Secret `postgres_admin`) | `/srv/hv/db/postgres.env` (0600) |
-| Datenbanken aller aktiven Module mit Passwort (`databases`, havora-core ≥ 0.11.1) | `/srv/hv/db/accounts/databases` (0600) |
+| Datenbanken aller aktiven Module mit Passwort (`databases`, havora-core ≥ 0.12.1) | `/srv/hv/db/accounts/databases` (0600) |
 | Quadlet | `/etc/containers/systemd/users/<UID>/havora-db-postgres.container` |
 | Dienst in `havora status`: „Datenbank“ | `module/bin/status` |
 
 ## Datenbanken der Module (Schnittstelle)
 
-Ein Modul nennt seine Datenbanken in `module.yaml` und hängt von `db` ab (havora-core ≥ 0.11.1, README von havora-core):
+Ein Modul nennt seine Datenbanken in `module.yaml` und hängt von `db` ab (havora-core ≥ 0.12.1, README von havora-core):
 
 ```yaml
 requires: [host, db]

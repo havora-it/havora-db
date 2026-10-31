@@ -1,7 +1,7 @@
 # Gemeinsames PostgreSQL mit pgvector (Paket havora-db, CLAUDE.md: „je
 # Anwendung eigene DB“): rootless im Container havora-db-postgres des
 # Dienstnutzers hv-db, nur auf 127.0.0.1:5432. Module nennen ihre
-# Datenbanken in module.yaml (databases, havora-core >= 0.11.1); havora-db
+# Datenbanken in module.yaml (databases, havora-core >= 0.12.1); havora-db
 # legt je Eintrag Rolle und Datenbank an und setzt das Passwort aus
 # db_<name> (scripts/accounts im Container, beim Start und beim Neuladen
 # von havora-db-postgres, jeweils bevor der Dienst als bereit gilt).
