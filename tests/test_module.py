@@ -76,6 +76,11 @@ def test_databases_file():
     lines = [line for line in text.splitlines() if line and not line.startswith("#")]
     assert lines == ["synapse geheim-db_synapse", "mas geheim-db_mas"]
     assert [line for line in render("databases.j2", databases=[]).splitlines() if not line.startswith("#")] == []
+    # Erweiterungen (havora-core >= 0.13.0) als dritte Spalte; ältere Kerne ohne extensions
+    dbs = [dict(DATABASES[0], extensions=[]), dict(DATABASES[1], name="rag", secret="db_rag",
+                                                    extensions=["vector", "pg_trgm"])]
+    lines = [line for line in render("databases.j2", databases=dbs).splitlines() if not line.startswith("#")]
+    assert lines == ["synapse geheim-db_synapse", "rag geheim-db_rag vector,pg_trgm"]
     env = render("postgres.env.j2")
     assert "POSTGRES_PASSWORD=geheim-postgres_admin" in env and "PGPASSWORD=geheim-postgres_admin" in env
 
@@ -110,6 +115,9 @@ def test_accounts_script_syntax_and_rules():
     subprocess.run(["sh", "-n", str(MODULE / "scripts/accounts")], check=True)
     text = (MODULE / "scripts/accounts").read_text()
     assert "REVOKE ALL ON DATABASE" in text and "LOCALE ''C''" in text and "NOLOGIN" in text
+    # Erweiterungen als Superuser in der Datenbank des Moduls, nur bekannte
+    assert "pg_available_extensions" in text and 'CREATE EXTENSION IF NOT EXISTS' in text
+    assert "while read -r name password extensions rest" in text
 
 
 def run_status(tmp_path, port, state="active", names="synapse x\nmas y\n"):

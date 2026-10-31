@@ -1,3 +1,13 @@
+havora-db (0.2.0) unstable; urgency=medium
+
+  * Erweiterungen je Datenbank auf Anforderung des Moduls (module.yaml:
+    databases mit extensions, havora-core >= 0.13.0), z. B. vector
+    (pgvector): scripts/accounts legt sie als Superuser in der Datenbank
+    an; unbekannte meldet es als FEHLER im Journal, ohne den Start zu
+    verhindern.
+
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Sat, 31 Oct 2026 18:00:00 +0100
+
 havora-db (0.1.0) unstable; urgency=medium
 
   * Erste Fassung: gemeinsames PostgreSQL 18 mit pgvector (Image

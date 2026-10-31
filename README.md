@@ -33,7 +33,13 @@ databases: [synapse, mas]
 - Je Eintrag: Rolle `<name>` (LOGIN, ohne Sonderrechte, Passwort scram-sha-256, Kommentar `havora`), Datenbank `<name>` mit der Rolle als Eigentümer, `UTF8`, Sortierung `C` (Synapse verlangt sie; einheitlich für alle). `CONNECT`/`TEMP` nur für die Rolle, `PUBLIC` hat keinen Zugang.
 - Rollen mit Kennzeichen, die kein aktives Modul mehr nennt, bekommen `NOLOGIN`; die Daten bleiben.
 - Im Modul liefert `database()` Name, Nutzer, Passwort, Host `127.0.0.1` und Port 5432. Container erreichen den Host über `Network=pasta:--map-host-loopback,169.254.1.3` unter `169.254.1.3:5432`.
-- **pgvector:** Die Erweiterung ist im Image, aber nicht „trusted“: `CREATE EXTENSION vector` darf nur der Superuser (lokal geprüft). Braucht ein Modul sie, legt havora-db sie künftig in dessen Datenbank an (offen, noch kein Modul).
+- **Erweiterungen, z. B. pgvector** (ab 0.2.0, havora-core ≥ 0.13.0): `vector` ist im Image, aber nicht „trusted“: `CREATE EXTENSION vector` darf nur der Superuser. Ein Modul fordert sie an, havora-db legt sie als Superuser in dessen Datenbank an (`CREATE EXTENSION IF NOT EXISTS`, bei jedem Abgleich); die Rolle des Moduls bekommt keine Sonderrechte:
+
+  ```yaml
+  databases: [{name: rag, extensions: [vector]}]
+  ```
+
+  In der Liste steht sie als dritte Spalte (`rag <passwort> vector`). Eine Erweiterung, die das Image nicht kennt (`pg_available_extensions`), steht als `FEHLER Datenbank <name>: Erweiterung …` im Journal (`havora logs db-postgres`); die übrigen Datenbanken gehen trotzdem in Betrieb. Entfernt wird eine Erweiterung nie (Daten könnten daran hängen).
 
 ## Container
 
@@ -64,7 +70,6 @@ E2E zusammen mit havora-chat (`freehold-chat/tests/vm`).
 
 ## Offen
 
-- pgvector je Datenbank auf Anforderung des Moduls anlegen.
 - Logische Dumps (`pg_dump`) je Datenbank als Timer, Wiederherstellung einzelner Datenbanken.
 - Hauptversion wechseln (pg_upgrade bzw. Dump/Restore) als geführter Ablauf.
 - Valkey (erst mit dem ersten Modul, das es braucht).
