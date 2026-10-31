@@ -11,6 +11,11 @@
 #   verlangt C; für alle gleich)
 # - CONNECT und TEMP nur für die Rolle selbst, nicht für PUBLIC: Ein Modul
 #   kommt nicht in die Datenbank eines anderen
+# - Erweiterungen aus der dritten Spalte (z. B. vector für pgvector, durch
+#   Komma getrennt; module.yaml: databases mit extensions, havora-core >=
+#   0.13.0) legt der Superuser in der Datenbank an. Eine Erweiterung, die
+#   das Image nicht kennt, meldet es als FEHLER im Journal (havora logs
+#   db-postgres), ohne den Start der übrigen Datenbanken zu verhindern
 # Rollen mit Kennzeichen, die nicht mehr in der Liste stehen (Modul
 # abgeschaltet oder entfernt), bekommen NOLOGIN; ihre Daten bleiben.
 #
@@ -28,7 +33,7 @@ until pg_isready -h 127.0.0.1 -U postgres -q; do
 done
 
 wanted=""
-while read -r name password rest; do
+while read -r name password extensions rest; do
 	case $name in '' | '#'*) continue ;; esac
 	if ! printf '%s\n' "$name" | grep -Eqx '[a-z][a-z0-9_]{0,30}'; then
 		echo "ungültiger Name in $list: $name" >&2
@@ -52,6 +57,18 @@ ALTER DATABASE :"name" OWNER TO :"name";
 REVOKE ALL ON DATABASE :"name" FROM PUBLIC;
 GRANT CONNECT, TEMPORARY ON DATABASE :"name" TO :"name";
 SQL
+	for ext in $(printf '%s' "$extensions" | tr ',' ' '); do
+		if ! printf '%s\n' "$ext" | grep -Eqx '[a-z][a-z0-9_]{0,62}'; then
+			echo "ungültige Erweiterung für $name in $list: $ext" >&2
+			exit 1
+		fi
+		if [ "$(psql_ -c "SELECT count(*) FROM pg_available_extensions WHERE name = '$ext'")" != 1 ]; then
+			echo "FEHLER Datenbank $name: Erweiterung $ext gibt es in diesem PostgreSQL nicht" >&2
+			continue
+		fi
+		psql -h 127.0.0.1 -U postgres -d "$name" -v ON_ERROR_STOP=1 -qAtX -c "SET client_min_messages = warning" -c "CREATE EXTENSION IF NOT EXISTS \"$ext\""
+		echo "Datenbank $name: Erweiterung $ext $(psql -h 127.0.0.1 -U postgres -d "$name" -qAtX -c "SELECT extversion FROM pg_extension WHERE extname = '$ext'")"
+	done
 	echo "Datenbank $name: bereit"
 done <"$list"
 
