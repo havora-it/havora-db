@@ -22,7 +22,7 @@ UNIT = "havora-db-postgres.service"
 def databases():
     """Namen aus der Liste der Datenbanken (ohne Passwörter auszuwerten)."""
     names = []
-    for line in (HOME / "databases").read_text().splitlines():
+    for line in (HOME / "accounts" / "databases").read_text().splitlines():
         line = line.strip()
         if line and not line.startswith("#"):
             names.append(line.split()[0])

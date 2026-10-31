@@ -113,7 +113,8 @@ def test_accounts_script_syntax_and_rules():
 
 
 def run_status(tmp_path, port, state="active", names="synapse x\nmas y\n"):
-    (tmp_path / "databases").write_text("# Kommentar\n" + names)
+    (tmp_path / "accounts").mkdir(exist_ok=True)
+    (tmp_path / "accounts" / "databases").write_text("# Kommentar\n" + names)
     env = dict(os.environ, HAVORA_HOME=str(tmp_path), HAVORA_DB_PORT=str(port), HAVORA_DB_ACCOUNTS_STATE=state)
     return subprocess.run([str(MODULE / "bin/status")], capture_output=True, text=True, env=env).stdout
 
