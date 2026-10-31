@@ -1,0 +1,147 @@
+"""Modul db: Vertrag, Schema, Templates, Quadlets, Statusprüfung.
+
+Rendert wie havora-core (Jinja2, StrictUndefined, gleiche Globals), aber
+ohne dessen Paket: Die CI darf das private freehold-core nicht lesen.
+"""
+import configparser
+import json
+import os
+import re
+import socket
+import subprocess
+import threading
+from pathlib import Path
+
+import jinja2
+import jsonschema
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+MODULE = ROOT / "module"
+META = yaml.safe_load((MODULE / "module.yaml").read_text())
+SCHEMA = json.loads((MODULE / "schema.json").read_text())
+CONFIG = {"customer": {"timezone": "Europe/Berlin"}, "domain": {"primary": "muster.de", "hostnames": {}},
+          "db": {"max_connections": 100, "shared_buffers": "128MB"}}
+DATABASES = [{"name": "synapse", "module": "chat", "user": "synapse", "secret": "db_synapse",
+              "host": "127.0.0.1", "port": 5432},
+             {"name": "mas", "module": "chat", "user": "mas", "secret": "db_mas", "host": "127.0.0.1", "port": 5432}]
+RULES = ("Notify=healthy", "HealthOnFailure=kill", "Restart=on-failure", "RestartSec=10s", "MemoryHigh=",
+         "MemoryMax=", "HealthCmd=")
+
+
+def render(name, quadlet=False, config=CONFIG, databases=DATABASES):
+    e = jinja2.Environment(loader=jinja2.FileSystemLoader(str(MODULE / ("quadlet" if quadlet else "templates"))),
+                           undefined=jinja2.StrictUndefined, keep_trailing_newline=True, autoescape=False)
+    e.globals.update(config=config, module=META, home="/srv/hv/db", secret=lambda n: f"geheim-{n}",
+                     databases=databases)
+    return e.get_template(name).render()
+
+
+def parse(text):
+    p = configparser.ConfigParser(strict=False, interpolation=None)
+    p.optionxform = str
+    p.read_string(text)
+    return p
+
+
+def test_module_contract():
+    assert META["name"] == "db" and META["package"] == "havora-db" and META["tier"] == "base"
+    assert META["user"] == "hv-db" and META["requires"] == ["host"]
+    datasets = {d["name"]: d.get("properties", {}) for d in META["datasets"]}
+    assert datasets == {"db": {}, "db/data": {"recordsize": "16K"}}
+    assert META["secrets"] == [{"name": "postgres_admin", "type": "password"}]
+    assert {e["template"] for e in META["files"]} == {p.name for p in (MODULE / "templates").iterdir()}
+    assert {q["file"] for q in META["quadlets"]} == {p.name for p in (MODULE / "quadlet").iterdir()}
+    for entry in META["files"]:
+        assert entry["mode"] == "0600" and entry["owner"] == "hv-db"
+        assert entry["reload"] == ["havora-db-postgres-accounts.service"] and entry["restart"] is True
+    assert os.access(MODULE / "bin/status", os.X_OK) and os.access(MODULE / "scripts/accounts", os.X_OK)
+
+
+def test_schema_defaults():
+    jsonschema.Draft202012Validator.check_schema(SCHEMA)
+    db = SCHEMA["properties"]["db"]
+    assert db["properties"]["max_connections"]["default"] == 100
+    v = jsonschema.Draft202012Validator(db)
+    assert not list(v.iter_errors({"shared_buffers": "512MB"}))
+    assert list(v.iter_errors({"shared_buffers": "512"})) and list(v.iter_errors({"foo": 1}))
+
+
+def test_databases_file():
+    text = render("databases.j2")
+    lines = [line for line in text.splitlines() if line and not line.startswith("#")]
+    assert lines == ["synapse geheim-db_synapse", "mas geheim-db_mas"]
+    assert [line for line in render("databases.j2", databases=[]).splitlines() if not line.startswith("#")] == []
+    env = render("postgres.env.j2")
+    assert "POSTGRES_PASSWORD=geheim-postgres_admin" in env and "PGPASSWORD=geheim-postgres_admin" in env
+
+
+def test_quadlet_postgres():
+    text = render("havora-db-postgres.container", quadlet=True)
+    q = parse(text)
+    c, s = q["Container"], q["Service"]
+    for rule in RULES:
+        assert rule in text, rule
+    assert c["Image"] == "registry.havora-it.de/havora-db/postgres:18"
+    assert c["ContainerName"] == "havora-db-postgres"
+    assert re.findall(r"^PublishPort=(.*)$", text, re.M) == ["127.0.0.1:5432:5432/tcp"]
+    assert c["User"] == "999:999" and "UserNS" not in c
+    assert c["ReadOnly"] == "true" and c["DropCapability"] == "all" and c["AutoUpdate"] == "registry"
+    assert "max_connections=100" in c["Exec"] and "shared_buffers=128MB" in c["Exec"]
+    assert "--auth-host=scram-sha-256" in text and "--auth-local=peer" in text
+    assert "install -d -o 999 -g 999 -m 0700 %h/data/18" in s["ExecStartPre"]
+    assert q["Unit"]["ConditionPathIsMountPoint"] == "%h/data"
+    assert "geheim-" not in text
+
+
+def test_quadlet_accounts():
+    text = render("havora-db-postgres-accounts.container", quadlet=True)
+    q = parse(text)
+    assert q["Service"]["Type"] == "oneshot" and q["Service"]["RemainAfterExit"] == "yes"
+    assert q["Container"]["Network"] == "havora-db-postgres.container"
+    assert q["Container"]["ContainerName"] == "havora-db-postgres-accounts"
+    assert "%h/databases:/etc/havora/databases:ro" in text
+    assert "PublishPort" not in text and "geheim-" not in text
+
+
+def test_accounts_script_syntax_and_rules():
+    subprocess.run(["sh", "-n", str(MODULE / "scripts/accounts")], check=True)
+    text = (MODULE / "scripts/accounts").read_text()
+    assert "REVOKE ALL ON DATABASE" in text and "LOCALE ''C''" in text and "NOLOGIN" in text
+
+
+def run_status(tmp_path, port, state="active", names="synapse x\nmas y\n"):
+    (tmp_path / "databases").write_text("# Kommentar\n" + names)
+    env = dict(os.environ, HAVORA_HOME=str(tmp_path), HAVORA_DB_PORT=str(port), HAVORA_DB_ACCOUNTS_STATE=state)
+    return subprocess.run([str(MODULE / "bin/status")], capture_output=True, text=True, env=env).stdout
+
+
+def fake_postgres(answer):
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+
+    def serve():
+        conn, _ = srv.accept()
+        conn.recv(100)
+        conn.sendall(answer)
+        conn.close()
+    threading.Thread(target=serve, daemon=True).start()
+    return srv.getsockname()[1]
+
+
+def test_status_ok(tmp_path):
+    out = run_status(tmp_path, fake_postgres(b"R\0\0\0\x08\0\0\0\x0a"))
+    assert out.startswith('0 "Datenbank" databases=2 ') and "synapse, mas" in out
+
+
+def test_status_accounts_inactive(tmp_path):
+    assert run_status(tmp_path, fake_postgres(b"R"), state="failed").startswith('2 "Datenbank"')
+
+
+def test_status_down(tmp_path):
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    assert "nicht erreichbar" in run_status(tmp_path, port)

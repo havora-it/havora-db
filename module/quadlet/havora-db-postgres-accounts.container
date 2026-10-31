@@ -1,0 +1,32 @@
+# Rollen und Datenbanken der Module (module.yaml: databases) nach jedem
+# Start von PostgreSQL und nach jeder Änderung der Liste: anlegen,
+# Passwort setzen, Rollen ohne Modul sperren (NOLOGIN, Daten bleiben).
+[Unit]
+Description=Havora: Datenbanken der Module
+Requires=havora-db-postgres.service
+After=havora-db-postgres.service
+
+[Container]
+Image=registry.havora-it.de/havora-db/postgres:18
+ContainerName=havora-db-postgres-accounts
+# Netz von havora-db-postgres: PostgreSQL auf dessen 127.0.0.1:5432
+Network=havora-db-postgres.container
+User=999:999
+EnvironmentFile=%h/postgres.env
+Volume=%h/databases:/etc/havora/databases:ro
+Volume=/usr/share/havora/modules/db/scripts/accounts:/usr/local/sbin/havora-db-accounts:ro
+Entrypoint=/bin/sh
+Exec=/usr/local/sbin/havora-db-accounts
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=all
+LogDriver=journald
+LogOpt=tag=postgres-accounts
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target
