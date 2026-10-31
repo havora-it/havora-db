@@ -102,6 +102,8 @@ def test_quadlet_accounts():
     assert q["Container"]["ContainerName"] == "havora-db-postgres-accounts"
     assert "%h/databases:/etc/havora/databases:ro" in text
     assert "PublishPort" not in text and "geheim-" not in text
+    # Liste 0600 hv-db: nur root im Container (= hv-db) liest sie
+    assert q["Container"]["User"] == "0:0"
 
 
 def test_accounts_script_syntax_and_rules():
