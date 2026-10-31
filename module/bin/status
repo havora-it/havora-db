@@ -1,0 +1,75 @@
+#!/usr/bin/python3
+"""Dienst „Datenbank“ für havora status (module.yaml: status_checks).
+
+Prüft nur lesend: PostgreSQL nimmt auf 127.0.0.1:5432 Verbindungen an
+(Startpaket des PostgreSQL-Protokolls, Antwort „Passwort verlangt“) und
+havora-db-postgres ist aktiv beim Dienstnutzer hv-db (der Abgleich der
+Datenbanken der Module ist Teil seines Starts; scheitert er, ist die Unit
+nicht aktiv). Ausgabe im Format des
+Checkmk-Local-Checks ohne Präfix.
+"""
+import os
+import socket
+import struct
+import subprocess
+from pathlib import Path
+
+HOME = Path(os.environ.get("HAVORA_HOME", "/srv/hv/db"))
+PORT = int(os.environ.get("HAVORA_DB_PORT", "5432"))
+UNIT = "havora-db-postgres.service"
+
+
+def databases():
+    """Namen aus der Liste der Datenbanken (ohne Passwörter auszuwerten)."""
+    names = []
+    for line in (HOME / "accounts" / "databases").read_text().splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            names.append(line.split()[0])
+    return names
+
+
+def postgres_answers():
+    """Startpaket für Nutzer postgres; R (Authentifizierung) heißt: Server bereit."""
+    params = b"user\0postgres\0database\0postgres\0\0"
+    packet = struct.pack("!ii", 8 + len(params), 196608) + params
+    with socket.create_connection(("127.0.0.1", PORT), timeout=5) as sock:
+        sock.sendall(packet)
+        return sock.recv(1)
+
+
+def accounts_active():
+    if "HAVORA_DB_ACCOUNTS_STATE" in os.environ:
+        return os.environ["HAVORA_DB_ACCOUNTS_STATE"] == "active"
+    result = subprocess.run(["systemctl", "--user", "-M", "hv-db@", "is-active", UNIT],
+                            capture_output=True, text=True, timeout=20)
+    return result.stdout.strip() == "active"
+
+
+def main():
+    try:
+        names = databases()
+    except OSError as e:
+        print(f'3 "Datenbank" - Liste der Datenbanken nicht lesbar: {e}')
+        return
+    try:
+        answer = postgres_answers()
+    except OSError as e:
+        print(f'2 "Datenbank" databases={len(names)} PostgreSQL auf 127.0.0.1:{PORT} nicht erreichbar: {e}')
+        return
+    if answer not in (b"R", b"E"):
+        print(f'2 "Datenbank" databases={len(names)} PostgreSQL antwortet unerwartet ({answer!r})')
+        return
+    if answer == b"E":
+        print(f'1 "Datenbank" databases={len(names)} PostgreSQL meldet einen Fehler beim Verbinden (startet noch?)')
+        return
+    if names and not accounts_active():
+        print(f'2 "Datenbank" databases={len(names)} PostgreSQL bereit, aber {UNIT} nicht aktiv: '
+              'Datenbanken der Module evtl. nicht angelegt (havora logs db-postgres)')
+        return
+    text = ", ".join(names) if names else "keine"
+    print(f'0 "Datenbank" databases={len(names)} PostgreSQL bereit, Datenbanken der Module: {text}')
+
+
+if __name__ == "__main__":
+    main()

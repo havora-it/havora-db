@@ -1,0 +1,8 @@
+# Von havora verwaltet (Modul db) – nicht von Hand ändern.
+# Datenbanken der aktiven Module (module.yaml: databases) mit dem Passwort
+# ihrer Rolle; liest havora-db-postgres-accounts (scripts/accounts). Rollen
+# ohne Eintrag sperrt es (NOLOGIN), Daten bleiben. Enthält Secrets (0600).
+{% for db in databases -%}
+# Modul {{ db.module }}
+{{ db.name }} {{ secret(db.secret) }}
+{% endfor -%}

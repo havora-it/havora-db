@@ -1,0 +1,14 @@
+havora-db (0.1.0) unstable; urgency=medium
+
+  * Erste Fassung: gemeinsames PostgreSQL 18 mit pgvector (Image
+    havora-db/postgres), rootless als UID 999 im Container
+    havora-db-postgres des Dienstnutzers hv-db, nur auf 127.0.0.1:5432,
+    Datenverzeichnis auf db/data (recordsize 16K).
+  * Je Anwendung eigene Datenbank und Rolle (module.yaml: databases,
+    havora-core >= 0.12.1): scripts/accounts legt sie nach jedem Start
+    (ExecStartPost) und jeder Änderung (ExecReload) an, setzt die
+    Passwörter, entzieht
+    PUBLIC den Zugang und sperrt Rollen ohne aktives Modul.
+  * havora status: „Datenbank“.
+
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Sat, 31 Oct 2026 14:00:00 +0100

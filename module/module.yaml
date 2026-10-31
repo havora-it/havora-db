@@ -1,0 +1,48 @@
+# Gemeinsames PostgreSQL mit pgvector (Paket havora-db, CLAUDE.md: „je
+# Anwendung eigene DB“): rootless im Container havora-db-postgres des
+# Dienstnutzers hv-db, nur auf 127.0.0.1:5432. Module nennen ihre
+# Datenbanken in module.yaml (databases, havora-core >= 0.12.1); havora-db
+# legt je Eintrag Rolle und Datenbank an und setzt das Passwort aus
+# db_<name> (scripts/accounts im Container, beim Start und beim Neuladen
+# von havora-db-postgres, jeweils bevor der Dienst als bereit gilt).
+name: db
+package: havora-db
+# Gehört zur Basis (havora-base); aktiv, sobald das Paket installiert ist,
+# z. B. als Abhängigkeit von havora-chat
+tier: base
+user: hv-db
+datasets:
+  # Home: Umgebung, Liste der Datenbanken, Podman-Speicher (Images)
+  - name: db
+  # Datenverzeichnis (/var/lib/postgresql im Container, darin <major>/docker):
+  # Seiten zu 8K, kleine zufällige Schreibzugriffe
+  - name: db/data
+    properties: {recordsize: 16K}
+requires: [host]
+secrets:
+  # Superuser postgres (nur im Container und für die Verwaltung der Rollen)
+  - {name: postgres_admin, type: password}
+healthchecks: [havora-db-postgres]
+status_checks:
+  # Datenbank erreichbar, Rollen und Datenbanken der Module angelegt
+  - run: bin/status
+files:
+  # Passwort des Superusers für die Einrichtung und den Abgleich der
+  # Rollen (0600); die Umgebung liest Podman nur beim Start
+  - template: postgres.env.j2
+    dest: "{{ home }}/postgres.env"
+    mode: "0600"
+    owner: hv-db
+    reload: [havora-db-postgres.service]
+    restart: true
+  # Datenbanken aller aktiven Module mit Passwort (databases). Jede
+  # Änderung lädt havora-db-postgres neu (ExecReload: Abgleich ohne
+  # Neustart), bevor spätere Module starten. Verzeichnis statt Datei
+  # eingebunden: apply ersetzt die Datei, eine eingebundene Datei bliebe alt
+  - template: databases.j2
+    dest: "{{ home }}/accounts/databases"
+    mode: "0600"
+    owner: hv-db
+    reload: [havora-db-postgres.service]
+quadlets:
+  - file: havora-db-postgres.container

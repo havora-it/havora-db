@@ -1,0 +1,21 @@
+Source: havora-db
+Section: admin
+Priority: optional
+Maintainer: Thorsten Spille <thorsten.spille@gmail.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Homepage: https://code.bashclub.org/freehold-office/freehold-db
+Vcs-Git: https://code.bashclub.org/freehold-office/freehold-db.git
+Vcs-Browser: https://code.bashclub.org/freehold-office/freehold-db
+Rules-Requires-Root: no
+
+Package: havora-db
+Architecture: all
+Depends: havora-core (>= 0.12.1), havora-host (>= 0.5.0), podman, python3, ${misc:Depends}
+Description: Havora Workspace – gemeinsames PostgreSQL mit pgvector
+ Gemeinsames PostgreSQL mit pgvector für alle Module, rootless im
+ Container des Dienstnutzers hv-db, nur auf 127.0.0.1.
+ .
+ Modul db für havora: je Anwendung eigene Datenbank und Rolle mit eigenem
+ Passwort (module.yaml: databases), kein Zugriff auf fremde Datenbanken,
+ Datenverzeichnis auf eigenem Dataset (recordsize 16K).
