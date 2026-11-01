@@ -25,8 +25,8 @@ for p in havora-core havora-host podman; do
 done
 DEBIAN_FRONTEND=noninteractive apt-get install -qq -y /tmp/havora-core.deb /tmp/havora-host.deb /tmp/podman.deb >/dev/null
 DEBIAN_FRONTEND=noninteractive apt-get install -qq -y ../havora-db_*.deb >/dev/null
-for f in module.yaml schema.json bin/status scripts/accounts quadlet/havora-db-postgres.container \
-	templates/postgres.env.j2 templates/databases.j2; do
+for f in module.yaml schema.json bin/status scripts/accounts quadlet/havora-db-postgres.container quadlet/havora-db-valkey.container \
+	templates/postgres.env.j2 templates/databases.j2 templates/valkey-users.acl.j2 templates/valkey.env.j2; do
 	test -f "/usr/share/havora/modules/db/$f"
 done
 test -x /usr/share/havora/modules/db/bin/status
