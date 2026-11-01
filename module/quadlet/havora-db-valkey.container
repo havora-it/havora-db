@@ -1,5 +1,5 @@
 # Gemeinsames Valkey (Redis-kompatibel), nur solange ein aktives Modul es
-# nennt (module.yaml: valkey, havora-core >= 0.21.0). Nur auf
+# nennt (module.yaml: valkey, havora-core >= 0.22.0). Nur auf
 # 127.0.0.1:6379; Module erreichen es aus ihren Containern über 169.254.1.3
 # (pasta, --map-host-loopback) mit eigenem ACL-Nutzer, der nur Schlüssel und
 # Kanäle mit dem Präfix des Moduls sieht (templates/valkey-users.acl.j2).

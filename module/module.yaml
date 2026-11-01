@@ -7,7 +7,7 @@
 # von havora-db-postgres, jeweils bevor der Dienst als bereit gilt).
 # Dazu ein gemeinsames Valkey (havora-db-valkey, nur 127.0.0.1:6379), aber
 # nur, solange ein aktives Modul es nennt (module.yaml: valkey, havora-core
-# >= 0.21.0): je Modul ein ACL-Nutzer mit eigenem Präfix.
+# >= 0.22.0): je Modul ein ACL-Nutzer mit eigenem Präfix.
 name: db
 package: havora-db
 # Gehört zur Basis (havora-base); aktiv, sobald das Paket installiert ist,

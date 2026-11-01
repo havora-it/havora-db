@@ -11,7 +11,7 @@ Rules-Requires-Root: no
 
 Package: havora-db
 Architecture: all
-Depends: havora-core (>= 0.21.0), havora-host (>= 0.5.0), podman, python3, ${misc:Depends}
+Depends: havora-core (>= 0.22.0), havora-host (>= 0.5.0), podman, python3, ${misc:Depends}
 Description: Havora Workspace – gemeinsames PostgreSQL mit pgvector
  Gemeinsames PostgreSQL mit pgvector für alle Module, rootless im
  Container des Dienstnutzers hv-db, nur auf 127.0.0.1.
