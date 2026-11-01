@@ -5,8 +5,9 @@ Prüft nur lesend: PostgreSQL nimmt auf 127.0.0.1:5432 Verbindungen an
 (Startpaket des PostgreSQL-Protokolls, Antwort „Passwort verlangt“) und
 havora-db-postgres ist aktiv beim Dienstnutzer hv-db (der Abgleich der
 Datenbanken der Module ist Teil seines Starts; scheitert er, ist die Unit
-nicht aktiv). Ausgabe im Format des
-Checkmk-Local-Checks ohne Präfix.
+nicht aktiv). Dienst „Valkey“ nur, solange ein Modul Valkey nutzt
+(ACL-Datei vorhanden): antwortet auf PING an 127.0.0.1:6379, Zahl der
+Modul-Nutzer. Ausgabe im Format des Checkmk-Local-Checks ohne Präfix.
 """
 import os
 import socket
@@ -17,6 +18,7 @@ from pathlib import Path
 HOME = Path(os.environ.get("HAVORA_HOME", "/srv/hv/db"))
 PORT = int(os.environ.get("HAVORA_DB_PORT", "5432"))
 UNIT = "havora-db-postgres.service"
+VALKEY_PORT = int(os.environ.get("HAVORA_VALKEY_PORT", "6379"))
 
 
 def databases():
@@ -46,7 +48,42 @@ def accounts_active():
     return result.stdout.strip() == "active"
 
 
+def valkey_users():
+    """Nutzer der Module aus der ACL-Datei (ohne default und havora), None ohne Valkey."""
+    path = HOME / "valkey" / "acl" / "users.acl"
+    if not path.exists():
+        return None
+    users = [line.split()[1] for line in path.read_text().splitlines() if line.startswith("user ")]
+    return [u for u in users if u not in ("default", "havora")]
+
+
+def valkey_answers():
+    with socket.create_connection(("127.0.0.1", VALKEY_PORT), timeout=5) as sock:
+        sock.sendall(b"PING\r\n")
+        return sock.recv(64)
+
+
+def valkey():
+    try:
+        users = valkey_users()
+    except OSError as e:
+        print(f'3 "Valkey" - ACL-Datei nicht lesbar: {e}')
+        return
+    if users is None:
+        return
+    try:
+        answer = valkey_answers()
+    except OSError as e:
+        print(f'2 "Valkey" users={len(users)} Valkey auf 127.0.0.1:{VALKEY_PORT} nicht erreichbar: {e}')
+        return
+    if not answer.startswith(b"+PONG"):
+        print(f'2 "Valkey" users={len(users)} Valkey antwortet unerwartet ({answer[:40]!r})')
+        return
+    print(f'0 "Valkey" users={len(users)} Valkey bereit, Nutzer der Module: {", ".join(users) or "keine"}')
+
+
 def main():
+    valkey()
     try:
         names = databases()
     except OSError as e:
