@@ -47,7 +47,7 @@ databases: [synapse, mas]
 
 ## Valkey der Module (Schnittstelle, ab 0.3.0)
 
-Ein Modul, das einen Schlüssel-Wert-Speicher braucht (Broker für Celery, Cache), nennt ihn in `module.yaml` (havora-core ≥ 0.20.0, README von havora-core):
+Ein Modul, das einen Schlüssel-Wert-Speicher braucht (Broker für Celery, Cache), nennt ihn in `module.yaml` (havora-core ≥ 0.21.0, README von havora-core):
 
 ```yaml
 requires: [host, db]

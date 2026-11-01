@@ -2,7 +2,7 @@ havora-db (0.3.0) unstable; urgency=medium
 
   * Gemeinsames Valkey (havora-db-valkey, Image havora-db/valkey:9.1, nur
     127.0.0.1:6379), aber nur, solange ein aktives Modul es nennt
-    (module.yaml: valkey, havora-core >= 0.20.0). Je Modul ein ACL-Nutzer
+    (module.yaml: valkey, havora-core >= 0.21.0). Je Modul ein ACL-Nutzer
     mit eigenem Präfix ohne @admin und @dangerous, Neuladen per ACL LOAD,
     Append-Only-Datei auf dem Dataset db/valkey, maxmemory mit
     volatile-lru (db.valkey_maxmemory). Dienst „Valkey“ in havora status.
