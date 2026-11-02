@@ -113,6 +113,7 @@ fi
 
 echo "== Gemeinsame Prüfungen" | tee -a "$result"
 check "Units der drei Module aktiv" c units-neu
+check "Drei Engines parallel: healthy, Nutzer, Ports, subuid, Datasets getrennt" c parallel
 check "Datasets und recordsize" c datasets
 check "pgvector in dbtest_pg" c pg-vector
 check "MariaDB: Tabelle, Trigger, nur eigene Datenbank" c maria m-1
@@ -124,5 +125,8 @@ check "ohne Nutzer: Container havora-mariadb und havora-valkey weg" sh -c "ssh $
 check "Modul dbtest wieder an" sut_long "havora module enable dbtest"
 check "MariaDB-Daten nach Wiedereinschalten da" c maria-read m-1
 check "PostgreSQL-Daten da" c pg-read "$([ "$mode" = umstieg ] && echo vorher-1 || echo frisch-1)"
-check "Neustart des Servers, danach alle drei aktiv" sh -c "ssh $ssh_opts root@$ip 'systemctl reboot' ; sleep 20; for i in \$(seq 90); do ssh $ssh_opts root@$ip 'sh /root/e2e/checks.sh units-neu' 2>/dev/null && exit 0; sleep 10; done; exit 1"
+check "Neustart des Servers, danach alle drei aktiv und healthy" sh -c "ssh $ssh_opts root@$ip 'systemctl reboot' ; sleep 20; for i in \$(seq 90); do ssh $ssh_opts root@$ip 'sh /root/e2e/checks.sh units-neu && sh /root/e2e/checks.sh parallel' 2>/dev/null && exit 0; sleep 10; done; ssh $ssh_opts root@$ip sh /root/e2e/checks.sh parallel; exit 1"
+check "nach Neustart: Login PostgreSQL" c pg-read "$([ "$mode" = umstieg ] && echo vorher-1 || echo frisch-1)"
+check "nach Neustart: Login MariaDB" c maria-read m-1
+check "nach Neustart: Valkey mit Modulnutzer" c valkey-neu v-2
 finish

@@ -59,6 +59,31 @@ maria-locked)
 	out=$(maria "SELECT 1" 2>&1 || true)
 	echo "$out" | grep -q locked && echo "OK Nutzer dbtest_maria gesperrt"
 	;;
+parallel)
+	# Alle drei Engines gleichzeitig: healthy, eigener Nutzer, Port nur auf
+	# 127.0.0.1 und vom eigenen Nutzer, subuid-Bereiche und Datasets getrennt
+	uids=""
+	for e in "hv-db havora-db-postgres 5432 db" "hv-mariadb havora-mariadb 3306 mariadb" "hv-valkey havora-valkey 6379 valkey"; do
+		# shellcheck disable=SC2086 # Felder bewusst aufteilen
+		set -- $e
+		h=$(as "$1" podman inspect -f '{{.State.Health.Status}}' "$2")
+		[ "$h" = healthy ] || { echo "$2: $h"; exit 1; }
+		uid=$(id -u "$1")
+		uids="$uids $uid"
+		l=$(ss -Hltne "sport = :$3")
+		[ -n "$l" ] || { echo "Port $3 lauscht nicht"; exit 1; }
+		echo "$l" | awk -v p="127.0.0.1:$3" -v u="uid:$uid" '$4 != p || index($0, u) == 0 { bad = 1 } END { exit bad }' ||
+			{ echo "Port $3 nicht nur 127.0.0.1/$1:"; echo "$l"; exit 1; }
+		[ "$(zfs get -H -o value mountpoint "rpool/hv/$4")" = "/srv/hv/$4" ]
+		[ "$(stat -c %U "/srv/hv/$4")" = "$1" ] || { echo "/srv/hv/$4 gehört nicht $1"; exit 1; }
+		grep -q "^$1:" /etc/subuid || { echo "kein subuid-Bereich für $1"; exit 1; }
+	done
+	# shellcheck disable=SC2086
+	[ "$(echo $uids | tr ' ' '\n' | sort -u | wc -l)" = 3 ] || { echo "Nutzer nicht getrennt: $uids"; exit 1; }
+	# subuid-Bereiche aller Nutzer überschneiden sich nicht
+	sort -t: -k2,2n /etc/subuid | awk -F: 'NR > 1 && $2 < end { print "Überschneidung: " prev " / " $0; bad = 1 } { if ($2 + $3 > end) end = $2 + $3; prev = $0 } END { exit bad }'
+	echo "OK postgres, mariadb, valkey parallel healthy; Nutzer$uids, Ports 5432/3306/6379 nur 127.0.0.1, subuid und Datasets getrennt"
+	;;
 valkey-neu)
 	[ "$(vk hv-valkey havora-valkey "set dbtest:e2e $2")" = OK ]
 	[ "$(vk hv-valkey havora-valkey "get dbtest:e2e")" = "$2" ]
