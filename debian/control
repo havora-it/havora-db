@@ -1,4 +1,4 @@
-Source: havora-db
+Source: havora-postgres
 Section: admin
 Priority: optional
 Maintainer: Thorsten Spille <thorsten.spille@gmail.com>
@@ -9,9 +9,11 @@ Vcs-Git: https://code.bashclub.org/freehold-office/freehold-db.git
 Vcs-Browser: https://code.bashclub.org/freehold-office/freehold-db
 Rules-Requires-Root: no
 
-Package: havora-db
+Package: havora-postgres
 Architecture: all
-Depends: havora-core (>= 0.22.0), havora-host (>= 0.5.0), podman, python3, ${misc:Depends}
+Depends: havora-core (>= 0.30.0), havora-host (>= 0.5.0), podman, python3, ${misc:Depends}
+Replaces: havora-db (<< 0.4.0~)
+Breaks: havora-db (<< 0.4.0~)
 Description: Havora Workspace – gemeinsames PostgreSQL mit pgvector
  Gemeinsames PostgreSQL mit pgvector für alle Module, rootless im
  Container des Dienstnutzers hv-db, nur auf 127.0.0.1.
@@ -19,3 +21,15 @@ Description: Havora Workspace – gemeinsames PostgreSQL mit pgvector
  Modul db für havora: je Anwendung eigene Datenbank und Rolle mit eigenem
  Passwort (module.yaml: databases), kein Zugriff auf fremde Datenbanken,
  Datenverzeichnis auf eigenem Dataset (recordsize 16K).
+
+Package: havora-db
+Section: oldlibs
+Architecture: all
+Depends: havora-postgres (= ${source:Version}), havora-valkey, ${misc:Depends}
+Description: Havora Workspace – transitional package (Übergang zu havora-postgres)
+ Bis 0.3.0 brachte havora-db PostgreSQL und Valkey. PostgreSQL kommt jetzt
+ aus havora-postgres (Modul db, Daten unverändert), Valkey aus
+ havora-valkey (Modul valkey). Beim Umstieg stoppt dieses Paket das alte
+ Valkey von hv-db, damit das neue den Port übernehmen kann.
+ .
+ Das Paket kann nach dem Upgrade entfernt werden.

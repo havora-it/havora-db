@@ -1,0 +1,3 @@
+# Umstieg von havora-db 0.3.0: altes Valkey des Dienstnutzers hv-db stoppen
+# (User-Manager per -M, kein Systemdienst des Pakets)
+havora-db: maintainer-script-calls-systemctl
