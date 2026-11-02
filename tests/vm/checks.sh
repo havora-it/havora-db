@@ -23,14 +23,14 @@ active() { id -u "$1" >/dev/null && [ "$(systemctl --user -M "$1@" is-active "$2
 
 case $1 in
 units-neu)
-	active hv-db havora-db-postgres.service && active hv-valkey havora-valkey.service && active hv-mariadb havora-mariadb.service
+	active hv-db havora-db-postgres.service && active hv-valkey havora-valkey.service && active hv-mariadb havora-mariadb.service || exit 1
 	echo "OK havora-db-postgres, havora-valkey, havora-mariadb aktiv"
 	;;
 datasets)
 	[ "$(zfs get -H -o value recordsize rpool/hv/db/data)" = 16K ]
 	[ "$(zfs get -H -o value recordsize rpool/hv/mariadb/data)" = 16K ]
 	zfs list rpool/hv/valkey/data >/dev/null
-	[ "$(stat -c %U /srv/hv/valkey)" = hv-valkey ] && [ "$(stat -c %U /srv/hv/mariadb)" = hv-mariadb ]
+	[ "$(stat -c %U /srv/hv/valkey)" = hv-valkey ] && [ "$(stat -c %U /srv/hv/mariadb)" = hv-mariadb ] || exit 1
 	echo "OK db/data und mariadb/data 16K, valkey/data, Eigentümer"
 	;;
 pg-write)
