@@ -77,6 +77,16 @@ tests/run-in-container.sh          # Lint, pytest, Paketbau, lintian, Installati
 
 E2E zusammen mit havora-chat (`freehold-chat/tests/vm`).
 
+**E2E Datenbank-Module** (ADR 0030, `tests/vm/`): nur host, firewall, `db`, `valkey`, `mariadb` und ein Testmodul `dbtest` (Datenbank in PostgreSQL mit pgvector, in MariaDB, Valkey-Nutzer; keine Container). Zwei Modi: `MODE=frisch` (Neuinstallation) und `MODE=umstieg` (havora-db 0.3.0 aus havora-testing mit Daten, dann die gebauten Pakete: Daten und Passwörter bleiben, altes Valkey weg, neues läuft, Übergangspaket entfernbar). Gemeinsam: Units, Datasets, MariaDB nur mit eigener Datenbank, Valkey-Präfix, `havora status`, idempotent, Modul ab/an (Container weg, Daten bleiben), Neustart.
+
+```
+REF=origin/<branch> sh tests/vm/eingabe.sh <arbeitsbereich> <ziel>   # lokal; Arbeitsbereich mit freehold-core, -db, -valkey, -mariadb, -vm
+sh tests/vm/push-images.sh                                           # Images vor der Veröffentlichung in die Test-Registry
+# auf pvebuild, <ziel> dorthin kopiert:
+IMAGES=override MODE=frisch  sh <ziel>/run-e2e.sh <ziel>             # Ergebnis <ziel>/ergebnis-frisch.txt
+IMAGES=override MODE=umstieg sh <ziel>/run-e2e.sh <ziel>             # Ergebnis <ziel>/ergebnis-umstieg.txt
+```
+
 ## Offen
 
 - Logische Dumps (`pg_dump`) je Datenbank als Timer, Wiederherstellung einzelner Datenbanken.
