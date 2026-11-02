@@ -4,6 +4,8 @@
 # Containern der Datenbank-Module.
 # Aufruf: checks.sh <prüfung> [<wert>]
 set -eu
+# runuser in die Dienstnutzer: Arbeitsverzeichnis muss für sie lesbar sein
+cd /
 # shellcheck disable=SC1091
 [ -r /etc/havora/dbtest/zugang.env ] && . /etc/havora/dbtest/zugang.env
 as() {
