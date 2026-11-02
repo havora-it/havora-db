@@ -52,7 +52,7 @@ dbtest() {
 		dpkg-deb --root-owner-group -b /pkg "/out/havora-dbtest_$2_all.deb" >/dev/null
 }
 dbtest alt 0.1 "havora-core (>= 0.22.0), havora-db (>= 0.3.0)"
-dbtest neu 0.2 "havora-core (>= 0.30.0), havora-postgres (>= 0.4.0), havora-mariadb, havora-valkey"
+dbtest neu 0.2 "havora-core (>= 0.33.0), havora-postgres (>= 0.4.0), havora-mariadb, havora-valkey"
 
 for f in proxmox/sut-prepare.sh proxmox/bashclub-os-sut.sh proxmox/full/quelle.sh; do
 	git -C "$ws/freehold-vm" show "$ref:$f" >"$out/$(basename "$f")" 2>/dev/null ||

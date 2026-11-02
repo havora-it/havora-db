@@ -2,7 +2,7 @@ havora-postgres (0.4.0) unstable; urgency=medium
 
   * Paket heißt havora-postgres (ADR 0030, Datenbanken als eigene Module);
     Modul db, Dienstnutzer hv-db, Datasets db und db/data, Abschnitt db
-    und Units bleiben, die Daten auch. Braucht havora-core 0.30.0 (Modul db
+    und Units bleiben, die Daten auch. Braucht havora-core 0.33.0 (Modul db
     → Paket havora-postgres, databases nur noch engine postgres).
   * havora-db wird Übergangspaket (oldlibs): hängt von havora-postgres und
     havora-valkey ab; beim Umstieg von 0.3.0 stoppt es das alte Valkey von
