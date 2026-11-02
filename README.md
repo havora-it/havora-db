@@ -1,10 +1,12 @@
-# havora-db
+# havora-postgres
 
 Repo `freehold-db` (interner Codename, siehe `freehold-docs/architektur/repos.md`).
 
-Gemeinsames PostgreSQL mit pgvector von Havora Workspace, Basismodul `db` für `havora` (CLAUDE.md: „gemeinsames PostgreSQL mit pgvector, je Anwendung eigene DB“). Image `havora-db/postgres` aus `freehold-images` (offizielles `postgres:18-trixie` plus pgvector aus dem PGDG-Repo). Dazu ab 0.3.0 ein gemeinsames Valkey (Image `havora-db/valkey`, offizielles `valkey/valkey:<version>-trixie`), aber nur, solange ein aktives Modul es nennt (erstes Modul: havora-dms mit Paperless-ngx).
+Gemeinsames PostgreSQL mit pgvector von Havora Workspace, Basismodul `db` für `havora` (CLAUDE.md: „gemeinsames PostgreSQL mit pgvector, je Anwendung eigene DB“). Image `havora-db/postgres` aus `freehold-images` (offizielles `postgres:18-trixie` plus pgvector aus dem PGDG-Repo).
 
-Stand 0.3.0:
+**Paketname ab 0.4.0 `havora-postgres`** (ADR 0030, Datenbanken als eigene Module): Das Modul heißt weiter `db` (Dienstnutzer `hv-db`, Datasets `db` und `db/data`, Abschnitt `db` der Antwortdatei, `requires: [db]` der Module, Units `havora-db-postgres`), damit Daten und Antwortdateien ohne Migration bleiben. `havora-db` ist nur noch ein Übergangspaket (hängt von `havora-postgres` und `havora-valkey` ab, siehe unten). Valkey (bis 0.3.0 hier) ist jetzt das Modul `valkey` aus `havora-valkey` (Repo `freehold-valkey`), MariaDB das Modul `mariadb` aus `havora-mariadb` (Repo `freehold-mariadb`).
+
+Stand 0.4.0:
 - PostgreSQL 18 läuft rootless im Container `havora-db-postgres` des Dienstnutzers `hv-db`, nur auf `127.0.0.1:5432`.
 - Jedes Modul bekommt seine eigene Datenbank mit eigener Rolle und eigenem Passwort; fremde Datenbanken sind ihm verschlossen.
 - Aktiv, sobald das Paket installiert ist (Basismodul), z. B. als Abhängigkeit von havora-chat.
@@ -18,10 +20,6 @@ Stand 0.3.0:
 | Passwort des Superusers `postgres` (Secret `postgres_admin`) | `/srv/hv/db/postgres.env` (0600) |
 | Datenbanken aller aktiven Module mit Passwort (`databases`, havora-core ≥ 0.12.1) | `/srv/hv/db/accounts/databases` (0600) |
 | Quadlet | `/etc/containers/systemd/users/<UID>/havora-db-postgres.container` |
-| Valkey (nur mit `valkey` in einem aktiven Modul): Append-Only-Datei, ACL | `<pool>/hv/db/valkey` → `/srv/hv/db/valkey` (`data/`, `acl/users.acl` 0600) |
-| Passwort des Verwaltungsnutzers `havora` in Valkey (Secret `valkey_admin`) | `/srv/hv/db/valkey.env` (0600) |
-| Quadlet Valkey | `…/havora-db-valkey.container` |
-| Dienst in `havora status`: „Valkey“ (nur mit Valkey) | `module/bin/status` |
 | Dienst in `havora status`: „Datenbank“ | `module/bin/status` |
 
 ## Datenbanken der Module (Schnittstelle)
@@ -37,7 +35,7 @@ databases: [synapse, mas]
 - Je Eintrag: Rolle `<name>` (LOGIN, ohne Sonderrechte, Passwort scram-sha-256, Kommentar `havora`), Datenbank `<name>` mit der Rolle als Eigentümer, `UTF8`, Sortierung `C` (Synapse verlangt sie; einheitlich für alle). `CONNECT`/`TEMP` nur für die Rolle, `PUBLIC` hat keinen Zugang.
 - Rollen mit Kennzeichen, die kein aktives Modul mehr nennt, bekommen `NOLOGIN`; die Daten bleiben.
 - Im Modul liefert `database()` Name, Nutzer, Passwort, Host `127.0.0.1` und Port 5432. Container erreichen den Host über `Network=pasta:--map-host-loopback,169.254.1.3` unter `169.254.1.3:5432`.
-- **Erweiterungen, z. B. pgvector** (ab 0.2.0, havora-core ≥ 0.13.0): `vector` ist im Image, aber nicht „trusted“: `CREATE EXTENSION vector` darf nur der Superuser. Ein Modul fordert sie an, havora-db legt sie als Superuser in dessen Datenbank an (`CREATE EXTENSION IF NOT EXISTS`, bei jedem Abgleich); die Rolle des Moduls bekommt keine Sonderrechte:
+- **Erweiterungen, z. B. pgvector** (ab 0.2.0, havora-core ≥ 0.13.0): `vector` ist im Image, aber nicht „trusted“: `CREATE EXTENSION vector` darf nur der Superuser. Ein Modul fordert sie an, havora-postgres legt sie als Superuser in dessen Datenbank an (`CREATE EXTENSION IF NOT EXISTS`, bei jedem Abgleich); die Rolle des Moduls bekommt keine Sonderrechte:
 
   ```yaml
   databases: [{name: rag, extensions: [vector]}]
@@ -45,23 +43,12 @@ databases: [synapse, mas]
 
   In der Liste steht sie als dritte Spalte (`rag <passwort> vector`). Eine Erweiterung, die das Image nicht kennt (`pg_available_extensions`), steht als `FEHLER Datenbank <name>: Erweiterung …` im Journal (`havora logs db-postgres`); die übrigen Datenbanken gehen trotzdem in Betrieb. Entfernt wird eine Erweiterung nie (Daten könnten daran hängen).
 
-## Valkey der Module (Schnittstelle, ab 0.3.0)
+## Umstieg von havora-db 0.3.0
 
-Ein Modul, das einen Schlüssel-Wert-Speicher braucht (Broker für Celery, Cache), nennt ihn in `module.yaml` (havora-core ≥ 0.22.0, README von havora-core):
-
-```yaml
-requires: [host, db]
-valkey:
-  patterns: [/0.celery.pidbox]   # optional: PSUBSCRIBE-Muster ohne Präfix
-```
-
-- Valkey läuft nur, solange mindestens ein aktives Modul `valkey` nennt (`when: valkey_users` an Quadlet und Dateien). Verschwindet das letzte, entfernt `apply` das Quadlet; das Dataset bleibt.
-- Je Modul ein ACL-Nutzer `<modul>` mit Passwort `valkey_<modul>`: nur Schlüssel `<modul>:*` und Kanäle `<modul>:*` (plus die genannten Muster wörtlich, weil Valkey bei `PSUBSCRIBE` keine Muster-Teilmengen prüft), alle Befehle außer `@admin` und `@dangerous` (`FLUSHALL`, `FLUSHDB`, `KEYS`, `CONFIG`, `DEBUG` …). Ein Modul sieht und löscht also keine Daten anderer Module. Der Client muss das Präfix setzen (Paperless: `PAPERLESS_REDIS_PREFIX=dms:`).
-- `default` ohne Passwort darf nur `PING` (Healthcheck), `havora` (Secret `valkey_admin`) alles; Neuladen nach einer geänderten Nutzerliste per `ACL LOAD` ohne Neustart (prüft die ganze Datei und behält bei einem Fehler die alte).
-- Die ACL-Datei darf keine Kommentare und Leerzeilen enthalten (Valkey bricht sonst den Start ab); das Template schreibt nur `user`-Zeilen.
-- Persistenz: Append-Only-Datei (`appendfsync everysec`), dazu die RDB-Snapshots nach der Vorgabe von Valkey, damit Aufträge in der Warteschlange einen Neustart überstehen. `maxmemory` (`db.valkey_maxmemory`, Standard `160mb`) mit `volatile-lru`: verdrängt werden nur Schlüssel mit Ablaufzeit (Cache), nie Aufträge.
-- Container: läuft als root des Containers, also als `hv-db` ohne Capabilities (liest die ACL-Datei 0600 selbst, auch bei `ACL LOAD`), `valkey-server` direkt statt des Entrypoints, `ReadOnly=true`, `NoNewPrivileges`, `DropCapability=all`; `MemoryHigh=192M`, `MemoryMax=256M`.
-- Port 6379 nur auf 127.0.0.1; havora-firewall gibt ihn nie öffentlich frei. Container der Module erreichen ihn über `169.254.1.3:6379` (`Network=pasta:--map-host-loopback,169.254.1.3`).
+- `apt upgrade` holt `havora-db` 0.4.0 (Übergangspaket), das `havora-postgres` (übernimmt die Dateien unter `/usr/share/havora/modules/db`, `Replaces`/`Breaks: havora-db (<< 0.4.0~)`) und `havora-valkey` nachzieht. PostgreSQL bleibt unverändert: gleiches Modul, gleicher Nutzer, gleiche Datasets und Units; `havora apply` sieht keine Änderung an der Datenbank.
+- Das alte Valkey `havora-db-valkey` gehört nicht mehr zum Modul. Das Übergangspaket stoppt es beim Umstieg (`postinst`: `systemctl --user -M hv-db@ stop`, Quadlet entfernt), damit Port 6379 für `havora-valkey` frei ist, auch wenn `apply` das Modul `valkey` vor `db` einrichtet. Danach legt `havora apply` das neue Valkey an (Nutzer `hv-valkey`, Dataset `valkey`); die Passwörter `valkey_<modul>` und `valkey_admin` bleiben (zentraler Secret-Speicher), die Module merken nichts außer einem Neustart ihrer Verbindung.
+- Die Daten des alten Valkey (Dataset `<pool>/hv/db/valkey`) werden **nicht** übernommen: Valkey ist Cache bzw. Broker. Verloren gehen höchstens Aufträge, die gerade in der Warteschlange standen; den Umstieg deshalb machen, wenn die Module nichts mehr abarbeiten (Paperless: Eingang leer, keine laufenden Aufgaben). Das Dataset bleibt liegen und kann nach dem Umstieg von Hand entfernt werden: `zfs destroy <pool>/hv/db/valkey`.
+- Die Antwortdatei: `db.valkey_maxmemory` gibt es nicht mehr (`validate` meldet einen Fehler); der Wert heißt jetzt `valkey.maxmemory`.
 
 ## Container
 
@@ -76,12 +63,11 @@ valkey:
 db:
   max_connections: 100     # alle Module zusammen
   shared_buffers: 128MB    # der ZFS-ARC puffert zusätzlich
-  valkey_maxmemory: 160mb  # nur mit Valkey; unter MemoryHigh (192M) bleiben
 ```
 
 ## Sicherung
 
-Replikation (bashclub-zsync) und Update-Snapshots erfassen `db/data` wie jedes Dataset. Ein Snapshot einer laufenden Datenbank ist absturzkonsistent (wie nach Stromausfall; PostgreSQL stellt per WAL wieder her). Logische Dumps je Datenbank sind offen.
+Replikation (bashclub-zsync) und Update-Snapshots erfassen `db/data` wie jedes Dataset. Ein Snapshot einer laufenden Datenbank ist absturzkonsistent (wie nach Stromausfall; PostgreSQL stellt per WAL wieder her), weil Daten und WAL im selben Dataset liegen und ein ZFS-Snapshot atomar ist; ein Snapshot-Hook (`pg_backup_start`) ist deshalb nicht nötig (ADR 0030). Logische Dumps je Datenbank sind offen.
 
 ## Bauen und testen
 
@@ -91,10 +77,19 @@ tests/run-in-container.sh          # Lint, pytest, Paketbau, lintian, Installati
 
 E2E zusammen mit havora-chat (`freehold-chat/tests/vm`).
 
+**E2E Datenbank-Module** (ADR 0030, `tests/vm/`): nur host, firewall, `db`, `valkey`, `mariadb` und ein Testmodul `dbtest` (Datenbank in PostgreSQL mit pgvector, in MariaDB, Valkey-Nutzer; keine Container). Zwei Modi: `MODE=frisch` (Neuinstallation) und `MODE=umstieg` (havora-db 0.3.0 aus havora-testing mit Daten, dann die gebauten Pakete: Daten und Passwörter bleiben, altes Valkey weg, neues läuft, Übergangspaket entfernbar). Gemeinsam: Units, Datasets, MariaDB nur mit eigener Datenbank, Valkey-Präfix, `havora status`, idempotent, Modul ab/an (Container weg, Daten bleiben), Neustart.
+
+```
+REF=origin/<branch> sh tests/vm/eingabe.sh <arbeitsbereich> <ziel>   # lokal; Arbeitsbereich mit freehold-core, -db, -valkey, -mariadb, -vm
+sh tests/vm/push-images.sh                                           # Images vor der Veröffentlichung in die Test-Registry
+# auf pvebuild, <ziel> dorthin kopiert:
+IMAGES=override MODE=frisch  sh <ziel>/run-e2e.sh <ziel>             # Ergebnis <ziel>/ergebnis-frisch.txt
+IMAGES=override MODE=umstieg sh <ziel>/run-e2e.sh <ziel>             # Ergebnis <ziel>/ergebnis-umstieg.txt
+```
+
 ## Offen
 
 - Logische Dumps (`pg_dump`) je Datenbank als Timer, Wiederherstellung einzelner Datenbanken.
 - Hauptversion wechseln (pg_upgrade bzw. Dump/Restore) als geführter Ablauf.
-- Valkey: Verdrängung bei vollem Speicher nur über `volatile-lru`; ein Modul, das Aufträge ohne Ablaufzeit anhäuft, füllt `maxmemory`, dann lehnt Valkey Schreibzugriffe ab (Dienst „Valkey“ zeigt das noch nicht).
 
 Lizenz: AGPL-3.0-or-later.

@@ -1,3 +1,19 @@
+havora-postgres (0.4.0) unstable; urgency=medium
+
+  * Paket heißt havora-postgres (ADR 0030, Datenbanken als eigene Module);
+    Modul db, Dienstnutzer hv-db, Datasets db und db/data, Abschnitt db
+    und Units bleiben, die Daten auch. Braucht havora-core 0.33.0 (Modul db
+    → Paket havora-postgres, databases nur noch engine postgres).
+  * havora-db wird Übergangspaket (oldlibs): hängt von havora-postgres und
+    havora-valkey ab; beim Umstieg von 0.3.0 stoppt es das alte Valkey von
+    hv-db und entfernt dessen Quadlet, damit havora-valkey Port 6379
+    übernimmt. Das Dataset db/valkey bleibt (Cache bzw. Broker, von Hand
+    löschbar).
+  * Valkey entfernt (Quadlet, Templates, Secret valkey_admin, Dataset
+    db/valkey, db.valkey_maxmemory, Dienst „Valkey“): jetzt havora-valkey.
+
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Mon, 02 Nov 2026 20:00:00 +0100
+
 havora-db (0.3.0) unstable; urgency=medium
 
   * Gemeinsames Valkey (havora-db-valkey, Image havora-db/valkey:9.1, nur

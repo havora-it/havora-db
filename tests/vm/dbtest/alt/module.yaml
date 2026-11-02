@@ -1,0 +1,15 @@
+# Nur E2E (tests/vm): Testmodul vor ADR 0030 (havora-db 0.3.0, havora-core
+# >= 0.22.0): eine Datenbank in PostgreSQL und Valkey, keine Container.
+# Schreibt die Zugänge nach /etc/havora/dbtest/zugang.env (0600 root).
+name: dbtest
+package: havora-dbtest
+tier: optional
+requires: [db]
+databases:
+  - {name: dbtest_pg, extensions: [vector]}
+valkey: {}
+files:
+  - template: zugang.j2
+    dest: /etc/havora/dbtest/zugang.env
+    mode: "0600"
+    owner: root

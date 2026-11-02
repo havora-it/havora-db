@@ -1,0 +1,23 @@
+#!/bin/sh
+# Umstieg von havora-db 0.3.0 (PostgreSQL und Valkey) auf havora-postgres und
+# havora-valkey: Das alte Valkey des Dienstnutzers hv-db gehört nicht mehr
+# zum Modul db. Stoppen und Quadlet entfernen, damit Port 6379 frei ist,
+# bevor havora apply das neue Valkey (hv-valkey) startet – unabhängig davon,
+# ob apply das Modul valkey vor oder nach db einrichtet. Daten (Dataset
+# db/valkey) bleiben; Valkey ist Cache bzw. Broker (README).
+set -e
+
+if [ "$1" = configure ] && [ -n "${2:-}" ] && dpkg --compare-versions "$2" lt 0.4.0~; then
+	uid=$(id -u hv-db 2>/dev/null || true)
+	quadlet=/etc/containers/systemd/users/$uid/havora-db-valkey.container
+	if [ -n "$uid" ] && [ -e "$quadlet" ]; then
+		echo "havora-db: altes Valkey von hv-db stoppen (übernimmt havora-valkey nach havora apply)"
+		systemctl --user -M hv-db@ stop havora-db-valkey.service 2>/dev/null || true
+		runuser -u hv-db -- env XDG_RUNTIME_DIR="/run/user/$uid" podman rm -f --ignore havora-db-valkey \
+			>/dev/null 2>&1 || true
+		rm -f "$quadlet"
+		systemctl --user -M hv-db@ daemon-reload 2>/dev/null || true
+	fi
+fi
+
+#DEBHELPER#

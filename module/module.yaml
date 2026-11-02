@@ -1,15 +1,15 @@
-# Gemeinsames PostgreSQL mit pgvector (Paket havora-db, CLAUDE.md: „je
+# Gemeinsames PostgreSQL mit pgvector (Paket havora-postgres, bis 0.3.0
+# havora-db; Modulname, Nutzer und Datasets unverändert, ADR 0030; CLAUDE.md: „je
 # Anwendung eigene DB“): rootless im Container havora-db-postgres des
 # Dienstnutzers hv-db, nur auf 127.0.0.1:5432. Module nennen ihre
 # Datenbanken in module.yaml (databases, havora-core >= 0.12.1); havora-db
 # legt je Eintrag Rolle und Datenbank an und setzt das Passwort aus
 # db_<name> (scripts/accounts im Container, beim Start und beim Neuladen
 # von havora-db-postgres, jeweils bevor der Dienst als bereit gilt).
-# Dazu ein gemeinsames Valkey (havora-db-valkey, nur 127.0.0.1:6379), aber
-# nur, solange ein aktives Modul es nennt (module.yaml: valkey, havora-core
-# >= 0.22.0): je Modul ein ACL-Nutzer mit eigenem Präfix.
+# Valkey (bis 0.3.0 hier) ist das Modul valkey (havora-valkey), MariaDB das
+# Modul mariadb (havora-mariadb).
 name: db
-package: havora-db
+package: havora-postgres
 # Gehört zur Basis (havora-base); aktiv, sobald das Paket installiert ist,
 # z. B. als Abhängigkeit von havora-chat
 tier: base
@@ -21,14 +21,10 @@ datasets:
   # Seiten zu 8K, kleine zufällige Schreibzugriffe
   - name: db/data
     properties: {recordsize: 16K}
-  # Valkey: Append-Only-Datei (data/) und ACL (acl/); klein, Vorgabe
-  - name: db/valkey
 requires: [host]
 secrets:
   # Superuser postgres (nur im Container und für die Verwaltung der Rollen)
   - {name: postgres_admin, type: password}
-  # Verwaltungsnutzer havora im Valkey (ACL LOAD beim Neuladen)
-  - {name: valkey_admin, type: token}
 healthchecks: [havora-db-postgres]
 status_checks:
   # Datenbank erreichbar, Rollen und Datenbanken der Module angelegt
@@ -51,22 +47,5 @@ files:
     mode: "0600"
     owner: hv-db
     reload: [havora-db-postgres.service]
-  # Valkey nur, wenn ein aktives Modul es nennt (valkey_users): Nutzer und
-  # Präfixe der Module; Neuladen übernimmt sie ohne Neustart (ACL LOAD)
-  - template: valkey-users.acl.j2
-    dest: "{{ home }}/valkey/acl/users.acl"
-    mode: "0600"
-    owner: hv-db
-    when: "valkey_users"
-    reload: [havora-db-valkey.service]
-  - template: valkey.env.j2
-    dest: "{{ home }}/valkey.env"
-    mode: "0600"
-    owner: hv-db
-    when: "valkey_users"
-    reload: [havora-db-valkey.service]
-    restart: true
 quadlets:
   - file: havora-db-postgres.container
-  - file: havora-db-valkey.container
-    when: "valkey_users"

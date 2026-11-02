@@ -21,23 +21,19 @@ MODULE = ROOT / "module"
 META = yaml.safe_load((MODULE / "module.yaml").read_text())
 SCHEMA = json.loads((MODULE / "schema.json").read_text())
 CONFIG = {"customer": {"timezone": "Europe/Berlin"}, "domain": {"primary": "muster.de", "hostnames": {}},
-          "db": {"max_connections": 100, "shared_buffers": "128MB", "valkey_maxmemory": "160mb"}}
+          "db": {"max_connections": 100, "shared_buffers": "128MB"}}
 DATABASES = [{"name": "synapse", "module": "chat", "user": "synapse", "secret": "db_synapse",
               "host": "127.0.0.1", "port": 5432},
              {"name": "mas", "module": "chat", "user": "mas", "secret": "db_mas", "host": "127.0.0.1", "port": 5432}]
-VALKEY_USERS = [{"module": "dms", "user": "dms", "prefix": "dms:", "patterns": ["/0.celery.pidbox"],
-                 "secret": "valkey_dms", "host": "127.0.0.1", "port": 6379},
-                {"module": "ai", "user": "ai", "prefix": "ai:", "patterns": [], "secret": "valkey_ai",
-                 "host": "127.0.0.1", "port": 6379}]
 RULES = ("Notify=healthy", "HealthOnFailure=kill", "Restart=on-failure", "RestartSec=10s", "MemoryHigh=",
          "MemoryMax=", "HealthCmd=")
 
 
-def render(name, quadlet=False, config=CONFIG, databases=DATABASES, valkey_users=VALKEY_USERS):
+def render(name, quadlet=False, config=CONFIG, databases=DATABASES):
     e = jinja2.Environment(loader=jinja2.FileSystemLoader(str(MODULE / ("quadlet" if quadlet else "templates"))),
                            undefined=jinja2.StrictUndefined, keep_trailing_newline=True, autoescape=False)
     e.globals.update(config=config, module=META, home="/srv/hv/db", secret=lambda n: f"geheim-{n}",
-                     databases=databases, valkey_users=valkey_users)
+                     databases=databases)
     return e.get_template(name).render()
 
 
@@ -49,24 +45,19 @@ def parse(text):
 
 
 def test_module_contract():
-    assert META["name"] == "db" and META["package"] == "havora-db" and META["tier"] == "base"
+    # Paket havora-postgres (ADR 0030), Modulname, Nutzer und Datasets wie bei havora-db
+    assert META["name"] == "db" and META["package"] == "havora-postgres" and META["tier"] == "base"
     assert META["user"] == "hv-db" and META["requires"] == ["host"]
     datasets = {d["name"]: d.get("properties", {}) for d in META["datasets"]}
-    assert datasets == {"db": {}, "db/data": {"recordsize": "16K"}, "db/valkey": {}}
-    assert META["secrets"] == [{"name": "postgres_admin", "type": "password"},
-                               {"name": "valkey_admin", "type": "token"}]
+    assert datasets == {"db": {}, "db/data": {"recordsize": "16K"}}
+    assert META["secrets"] == [{"name": "postgres_admin", "type": "password"}]
     assert {e["template"] for e in META["files"]} == {p.name for p in (MODULE / "templates").iterdir()}
     assert {q["file"] for q in META["quadlets"]} == {p.name for p in (MODULE / "quadlet").iterdir()}
     files = {e["template"]: e for e in META["files"]}
     for entry in META["files"]:
         assert entry["mode"] == "0600" and entry["owner"] == "hv-db"
-        unit = "havora-db-valkey.service" if entry["template"].startswith("valkey") else "havora-db-postgres.service"
-        assert entry["reload"] == [unit]
-    # Valkey nur, wenn ein aktives Modul es nennt
-    quadlets = {q["file"]: q for q in META["quadlets"]}
-    assert quadlets["havora-db-valkey.container"]["when"] == "valkey_users"
-    assert files["valkey-users.acl.j2"]["when"] == "valkey_users" == files["valkey.env.j2"]["when"]
-    assert "restart" not in files["valkey-users.acl.j2"] and files["valkey.env.j2"]["restart"] is True
+        assert entry["reload"] == ["havora-db-postgres.service"]
+    assert [q["file"] for q in META["quadlets"]] == ["havora-db-postgres.container"]
     # Neue Liste: neu laden (Abgleich ohne Neustart); Umgebung: Neustart
     assert "restart" not in files["databases.j2"] and files["postgres.env.j2"]["restart"] is True
     assert files["databases.j2"]["dest"] == "{{ home }}/accounts/databases"
@@ -169,65 +160,15 @@ def test_status_down(tmp_path):
     assert "nicht erreichbar" in run_status(tmp_path, port)
 
 
-def test_valkey_acl():
-    lines = render("valkey-users.acl.j2").splitlines()
-    # Valkey erlaubt in der ACL-Datei weder Kommentare noch Leerzeilen
-    assert all(line.startswith("user ") for line in lines), lines
-    assert lines[0] == "user default on nopass resetkeys resetchannels -@all +ping"
-    assert lines[1] == "user havora on >geheim-valkey_admin ~* &* +@all"
-    assert lines[2] == ("user dms on >geheim-valkey_dms resetkeys resetchannels ~dms:* &dms:* "
-                        "&dms:/0.celery.pidbox +@all -@admin -@dangerous")
-    assert lines[3] == "user ai on >geheim-valkey_ai resetkeys resetchannels ~ai:* &ai:* +@all -@admin -@dangerous"
-    assert len(lines) == 4
-    assert render("valkey-users.acl.j2", valkey_users=[]).splitlines() == lines[:2]
-    bad = [dict(VALKEY_USERS[0], patterns=["a b"])]
-    try:
-        render("valkey-users.acl.j2", valkey_users=bad)
-    except jinja2.UndefinedError as e:
-        assert "Leerzeichen" in str(e)
-    else:
-        raise AssertionError("Muster mit Leerzeichen angenommen")
-    assert render("valkey.env.j2").splitlines()[-1] == "REDISCLI_AUTH=geheim-valkey_admin"
-
-
-def test_quadlet_valkey():
-    text = render("havora-db-valkey.container", quadlet=True)
-    q = parse(text)
-    c, s = q["Container"], q["Service"]
-    for rule in RULES:
-        assert rule in text, rule
-    assert c["Image"] == "registry.havora-it.de/havora-db/valkey:9.1"
-    assert c["ContainerName"] == "havora-db-valkey"
-    assert re.findall(r"^PublishPort=(.*)$", text, re.M) == ["127.0.0.1:6379:6379/tcp"]
-    assert c["User"] == "0:0" and c["Entrypoint"] == "valkey-server"
-    assert c["ReadOnly"] == "true" and c["DropCapability"] == "all" and c["AutoUpdate"] == "registry"
-    assert "--aclfile /etc/havora/users.acl" in c["Exec"] and "--maxmemory 160mb" in c["Exec"]
-    assert "--maxmemory-policy volatile-lru" in c["Exec"] and "--appendonly yes" in c["Exec"]
-    assert "Volume=%h/valkey/acl:/etc/havora:ro" in text
-    assert "acl load" in s["ExecReload"] and q["Unit"]["ConditionPathIsMountPoint"] == "%h/valkey"
-    assert "geheim-" not in text
-
-
-def run_valkey_status(tmp_path, port, users=None):
-    if users is not None:
-        (tmp_path / "valkey" / "acl").mkdir(parents=True, exist_ok=True)
-        (tmp_path / "valkey" / "acl" / "users.acl").write_text(
-            "user default on nopass -@all +ping\nuser havora on >x ~* &* +@all\n"
-            + "".join(f"user {u} on >x ~{u}:* +@all\n" for u in users))
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    pg = s.getsockname()[1]
-    s.close()
-    (tmp_path / "accounts").mkdir(exist_ok=True)
-    (tmp_path / "accounts" / "databases").write_text("")
-    env = dict(os.environ, HAVORA_HOME=str(tmp_path), HAVORA_DB_PORT=str(pg), HAVORA_VALKEY_PORT=str(port),
-               HAVORA_DB_ACCOUNTS_STATE="active")
-    out = subprocess.run([str(MODULE / "bin/status")], capture_output=True, text=True, env=env).stdout
-    return [line for line in out.splitlines() if '"Valkey"' in line]
-
-
-def test_status_valkey(tmp_path):
-    assert run_valkey_status(tmp_path, 1) == []
-    lines = run_valkey_status(tmp_path, fake_postgres(b"+PONG\r\n"), ["dms"])
-    assert lines == ['0 "Valkey" users=1 Valkey bereit, Nutzer der Module: dms']
-    assert run_valkey_status(tmp_path, fake_postgres(b"-NOPERM\r\n"), ["dms"])[0].startswith('2 "Valkey"')
+def test_transitional_package():
+    """havora-db 0.4.0: Übergangspaket, stoppt beim Umstieg von 0.3.0 das alte Valkey."""
+    control = (ROOT / "debian/control").read_text()
+    assert "Package: havora-postgres" in control and "Package: havora-db" in control
+    assert "Replaces: havora-db (<< 0.4.0~)" in control and "Breaks: havora-db (<< 0.4.0~)" in control
+    assert "Depends: havora-postgres (= ${source:Version}), havora-valkey" in control
+    postinst = ROOT / "debian/havora-db.postinst"
+    assert os.access(postinst, os.X_OK)
+    text = postinst.read_text()
+    assert 'dpkg --compare-versions "$2" lt 0.4.0~' in text
+    assert "/etc/containers/systemd/users/$uid/havora-db-valkey.container" in text
+    subprocess.run(["sh", "-n", str(postinst)], check=True)

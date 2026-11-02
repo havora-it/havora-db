@@ -1,5 +1,6 @@
 /debian/.debhelper/
 /debian/havora-db/
+/debian/havora-postgres/
 /debian/files
 /debian/*.substvars
 /debian/*.debhelper.log

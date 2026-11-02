@@ -5,7 +5,7 @@
       "type": "object",
       "additionalProperties": false,
       "default": {},
-      "description": "Gemeinsames PostgreSQL mit pgvector (havora-db). Datenbanken legen die Module selbst an (module.yaml: databases); hier nur Grenzen.",
+      "description": "Gemeinsames PostgreSQL mit pgvector (Modul db, Paket havora-postgres). Datenbanken legen die Module selbst an (module.yaml: databases); hier nur Grenzen.",
       "properties": {
         "max_connections": {
           "type": "integer",
@@ -19,12 +19,6 @@
           "pattern": "^[1-9][0-9]*(MB|GB)$",
           "default": "128MB",
           "description": "Puffer von PostgreSQL im RAM; der ZFS-ARC puffert zusätzlich"
-        },
-        "valkey_maxmemory": {
-          "type": "string",
-          "pattern": "^[1-9][0-9]*(mb|gb)$",
-          "default": "160mb",
-          "description": "Speichergrenze des gemeinsamen Valkey (maxmemory); darüber verdrängt es nur Schlüssel mit Ablaufzeit (Cache), nie Aufträge der Broker. Muss unter MemoryHigh der Unit (192M) bleiben"
         }
       }
     }

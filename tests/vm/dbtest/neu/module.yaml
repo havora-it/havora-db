@@ -1,0 +1,16 @@
+# Nur E2E (tests/vm): Testmodul nach ADR 0030 (havora-core >= 0.33.0):
+# PostgreSQL, MariaDB und Valkey, keine Container. Schreibt die Zugänge nach
+# /etc/havora/dbtest/zugang.env (0600 root).
+name: dbtest
+package: havora-dbtest
+tier: optional
+requires: [db, mariadb, valkey]
+databases:
+  - {name: dbtest_pg, extensions: [vector]}
+  - {name: dbtest_maria, engine: mariadb}
+valkey: {}
+files:
+  - template: zugang.j2
+    dest: /etc/havora/dbtest/zugang.env
+    mode: "0600"
+    owner: root
