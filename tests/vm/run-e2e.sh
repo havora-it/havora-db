@@ -76,7 +76,6 @@ scp $ssh_opts -qr "$input"/* "root@$ip:/root/e2e/"
 sut "cat /root/e2e/staende.txt" | sed 's/^/       Stand: /' | tee -a "$result"
 check "Installer-Ersatz (rpool/hv, Tang, Test-Registry)" sut "sh /root/e2e/sut-prepare.sh /dev/disk/by-id/$disk http://$infra $thp $infra"
 check "Paketquellen: havora-testing" sut "APT_PROXY=$apt_proxy sh /root/e2e/quelle.sh $havora_apt"
-check "Test-Images (${IMAGES:-veröffentlicht})" sut "sh /root/e2e/images.sh ${IMAGES:-}"
 sut "sed 's/__TANG_THP__/$thp/' /root/e2e/havora.yaml >/root/havora.yaml"
 # DNS-Zugang nur für validate (ohne havora-proxy ungenutzt)
 sut "mkdir -p /var/lib/havora && umask 077 && printf 'e2e_tsig: \"hmac-sha256:e2e:c2VjcmV0\"\\n' >/var/lib/havora/secrets.yaml"
@@ -86,6 +85,8 @@ install="DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 insta
 if [ "$mode" = umstieg ]; then
 	echo "== Stand vorher: havora-db 0.3.0 aus havora-testing" | tee -a "$result"
 	check "Pakete alt (havora-core, havora-db 0.3.0 aus testing, dbtest 0.1)" sut_long "$install havora-host havora-firewall havora-core havora-db=0.3.0 /root/e2e/alt/havora-dbtest_0.1_all.deb"
+	# Test-Images erst nach havora-host (bringt policy.json mit)
+	check "Test-Images (${IMAGES:-veröffentlicht})" sut "sh /root/e2e/images.sh ${IMAGES:-}"
 	sut "dpkg-query -W 'havora-*'" | sed 's/^/       Stand: /' | tee -a "$result"
 	check "apply (alt)" apply
 	check "Daten schreiben: PostgreSQL" c pg-write vorher-1
@@ -105,6 +106,8 @@ else
 	echo "== Neuinstallation" | tee -a "$result"
 	# ohne das Übergangspaket havora-db
 	check "Pakete (gebaute, dbtest 0.2)" sut_long "$install havora-host havora-firewall \$(ls /root/e2e/neu/*.deb | grep -v '/havora-db_')"
+	# Test-Images erst nach havora-host (bringt policy.json mit)
+	check "Test-Images (${IMAGES:-veröffentlicht})" sut "sh /root/e2e/images.sh ${IMAGES:-}"
 	sut "dpkg-query -W 'havora-*'" | sed 's/^/       Stand: /' | tee -a "$result"
 	check "havora validate ohne FEHLER" sh -c "ssh $ssh_opts root@$ip 'havora validate' 2>&1 | grep -q '^OK'"
 	check "apply" apply
