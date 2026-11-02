@@ -17,7 +17,7 @@ maria() { as hv-mariadb podman exec -e MYSQL_PWD="$MARIA_PASSWORD" havora-mariad
 # Valkey-Befehl als ein Argument, bewusst aufgeteilt
 # shellcheck disable=SC2086
 vk() { as "$1" podman exec "$2" env -u REDISCLI_AUTH valkey-cli -h 127.0.0.1 --user dbtest --pass "$VALKEY_PASSWORD" --no-auth-warning $3; }
-active() { [ "$(systemctl --user -M "$1@" is-active "$2")" = active ]; }
+active() { id -u "$1" >/dev/null && [ "$(systemctl --user -M "$1@" is-active "$2")" = active ]; }
 
 case $1 in
 units-neu)
