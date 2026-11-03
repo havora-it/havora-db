@@ -16,7 +16,7 @@ Stand 0.4.0:
 | Was | Wo |
 |---|---|
 | Home von `hv-db`: Umgebung, Liste der Datenbanken, Podman-Speicher | `<pool>/hv/db` → `/srv/hv/db` |
-| Datenverzeichnis (`/var/lib/postgresql`, darin `18/docker`) | `<pool>/hv/db/data` (recordsize 16K) |
+| Datenverzeichnis (`/var/lib/postgresql`, darin `18/docker`) | `<pool>/hv/db/data` (recordsize 16K, ohne 5-Minuten-Snapshots) |
 | Passwort des Superusers `postgres` (Secret `postgres_admin`) | `/srv/hv/db/postgres.env` (0600) |
 | Datenbanken aller aktiven Module mit Passwort (`databases`, havora-core ≥ 0.12.1) | `/srv/hv/db/accounts/databases` (0600) |
 | Quadlet | `/etc/containers/systemd/users/<UID>/havora-db-postgres.container` |
@@ -67,7 +67,7 @@ db:
 
 ## Sicherung
 
-Replikation (bashclub-zsync) und Update-Snapshots erfassen `db/data` wie jedes Dataset. Ein Snapshot einer laufenden Datenbank ist absturzkonsistent (wie nach Stromausfall; PostgreSQL stellt per WAL wieder her), weil Daten und WAL im selben Dataset liegen und ein ZFS-Snapshot atomar ist; ein Snapshot-Hook (`pg_backup_start`) ist deshalb nicht nötig (ADR 0030). Logische Dumps je Datenbank sind offen.
+Replikation (bashclub-zsync), Update-Snapshots und die regelmäßigen Snapshots von `havora snapshot auto` (havora-core >= 0.40.0) erfassen `db/data` wie jedes Dataset, nur die 5-Minuten-Snapshots (`frequent`) nicht (`com.sun:auto-snapshot:frequent=false`): Eine Datenbank schreibt ständig, stündlich und seltener reicht. Ein Snapshot einer laufenden Datenbank ist absturzkonsistent (wie nach Stromausfall; PostgreSQL stellt per WAL wieder her), weil Daten und WAL im selben Dataset liegen und ein ZFS-Snapshot atomar ist; ein Snapshot-Hook (`pg_backup_start`) ist deshalb nicht nötig (ADR 0030). Logische Dumps je Datenbank sind offen.
 
 ## Bauen und testen
 

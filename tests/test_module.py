@@ -49,7 +49,7 @@ def test_module_contract():
     assert META["name"] == "db" and META["package"] == "havora-postgres" and META["tier"] == "base"
     assert META["user"] == "hv-db" and META["requires"] == ["host"]
     datasets = {d["name"]: d.get("properties", {}) for d in META["datasets"]}
-    assert datasets == {"db": {}, "db/data": {"recordsize": "16K"}}
+    assert datasets == {"db": {}, "db/data": {"recordsize": "16K", "com.sun:auto-snapshot:frequent": "false"}}
     assert META["secrets"] == [{"name": "postgres_admin", "type": "password"}]
     assert {e["template"] for e in META["files"]} == {p.name for p in (MODULE / "templates").iterdir()}
     assert {q["file"] for q in META["quadlets"]} == {p.name for p in (MODULE / "quadlet").iterdir()}
