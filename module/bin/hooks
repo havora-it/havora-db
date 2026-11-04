@@ -1,0 +1,114 @@
+#!/usr/bin/python3
+"""Hooks von havora-postgres (havora-core >= 0.50.0).
+
+rotate (havora secret rotate, Secret postgres_admin, rotate: hook):
+  prepare  ALTER ROLE postgres auf den neuen Wert, angemeldet mit dem alten
+  rollback zurück auf den alten Wert (angemeldet mit dem neuen, sonst dem
+           alten: prepare kann nicht oder halb gelaufen sein)
+  commit   nichts zu tun
+  stdin: {"secret", "old", "new"}
+release (havora module purge eines anderen Moduls):
+  stdin: Ressourcen des Moduls; je Datenbank mit engine postgres
+  DROP DATABASE (WITH FORCE) und DROP ROLE, aber nur Rollen mit dem
+  Kennzeichen "havora" (scripts/accounts).
+
+Passwörter stehen nie auf einer Kommandozeile: psql im Container liest das
+Anmeldepasswort als erste Zeile von stdin, danach das SQL.
+"""
+import json
+import os
+import pwd
+import subprocess
+import sys
+
+USER = os.environ.get("HAVORA_DB_USER", "hv-db")
+CONTAINER = "havora-db-postgres"
+# Erste Zeile: Passwort für die Anmeldung, Rest: SQL
+SHELL = ('IFS= read -r PGPASSWORD; export PGPASSWORD; '
+         'exec psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -qAtX')
+
+
+def psql(password, sql):
+    """SQL als Superuser im Container; gibt (Exit-Code, Ausgabe) zurück."""
+    uid = pwd.getpwnam(USER).pw_uid
+    argv = ["runuser", "-u", USER, "--", "env", f"XDG_RUNTIME_DIR=/run/user/{uid}",
+            "podman", "exec", "-i", CONTAINER, "sh", "-c", SHELL]
+    run = subprocess.run(argv, input=f"{password}\n{sql}", capture_output=True, text=True, cwd="/")
+    return run.returncode, (run.stdout + run.stderr).strip()
+
+
+def quote_literal(value):
+    return "'" + value.replace("'", "''") + "'"
+
+
+def quote_ident(value):
+    return '"' + value.replace('"', '""') + '"'
+
+
+def admin_password():
+    """Aktuelles Superuser-Passwort aus der Umgebung des Containers (postgres.env)."""
+    home = os.environ.get("HAVORA_HOME", "/srv/hv/db")
+    for line in open(f"{home}/postgres.env").read().splitlines():
+        if line.startswith("PGPASSWORD="):
+            return line.split("=", 1)[1]
+    raise SystemExit("postgres.env: PGPASSWORD fehlt")
+
+
+def rotate(data):
+    phase = os.environ.get("HAVORA_PHASE")
+    if data["secret"] != "postgres_admin" or phase == "commit":
+        return
+    if phase == "prepare":
+        target, logins = data["new"], [data["old"], data["new"]]
+    elif phase == "rollback":
+        target, logins = data["old"], [data["new"], data["old"]]
+    else:
+        raise SystemExit(f"unbekannte Phase {phase}")
+    sql = f"ALTER ROLE postgres PASSWORD {quote_literal(target)};\n"
+    errors = []
+    for login in logins:
+        code, out = psql(login, sql)
+        if code == 0:
+            print(f"Passwort von postgres gesetzt ({phase})")
+            return
+        errors.append(out)
+    raise SystemExit(f"ALTER ROLE postgres scheiterte: {errors[-1]}")
+
+
+def release(data):
+    names = [d["name"] for d in data.get("databases", []) if d.get("engine", "postgres") == "postgres"]
+    if not names:
+        return
+    password = admin_password()
+    for name in names:
+        # Nur Rollen mit Kennzeichen havora: nie fremde bzw. von Hand angelegte
+        check = ("SELECT 1 FROM pg_roles r JOIN pg_shdescription d ON d.objoid = r.oid "
+                 "AND d.classoid = 'pg_authid'::regclass "
+                 f"WHERE r.rolname = {quote_literal(name)} AND d.description = 'havora';\n")
+        code, out = psql(password, check)
+        if code != 0:
+            raise SystemExit(f"Rolle {name} nicht prüfbar: {out}")
+        if out.strip() != "1":
+            print(f"Rolle {name}: nicht vorhanden bzw. nicht von havora, bleibt")
+            continue
+        sql = (f"DROP DATABASE IF EXISTS {quote_ident(name)} WITH (FORCE);\n"
+               f"DROP ROLE IF EXISTS {quote_ident(name)};\n")
+        code, out = psql(password, sql)
+        if code != 0:
+            raise SystemExit(f"Datenbank {name} nicht gelöscht: {out}")
+        print(f"Datenbank und Rolle {name} gelöscht (Modul {data['module']})")
+
+
+def main():
+    hook = os.environ.get("HAVORA_HOOK")
+    data = json.loads(sys.stdin.readline())
+    if hook == "rotate":
+        rotate(data)
+    elif hook == "release":
+        release(data)
+    else:
+        raise SystemExit(f"unbekannter Hook {hook}")
+
+
+if __name__ == "__main__":
+    main()

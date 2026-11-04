@@ -1,3 +1,13 @@
+havora-postgres (0.5.0) unstable; urgency=medium
+
+  * Hooks für havora-core 0.50.0 (bin/hooks): rotate setzt postgres_admin
+    im laufenden PostgreSQL um (havora secret rotate, rotate: hook, mit
+    Rückfall), release löscht nach havora module purge Datenbank und
+    Rolle des entfernten Moduls (nur Rollen mit Kennzeichen havora).
+    Braucht havora-core >= 0.50.0.
+
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Thu, 05 Nov 2026 03:00:00 +0100
+
 havora-postgres (0.4.1) unstable; urgency=medium
 
   * Keine 5-Minuten-Snapshots der Daten: db/data mit
