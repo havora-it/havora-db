@@ -10,7 +10,8 @@ rotate (havora secret rotate, Secret postgres_admin, rotate: hook):
 release (havora module purge eines anderen Moduls):
   stdin: Ressourcen des Moduls; je Datenbank mit engine postgres
   DROP DATABASE (WITH FORCE) und DROP ROLE, aber nur Rollen mit dem
-  Kennzeichen "havora" (scripts/accounts).
+  Kennzeichen "havora" (scripts/accounts). Läuft PostgreSQL nicht: Exit 75
+  (havora-core holt es beim nächsten apply nach).
 
 Passwörter stehen nie auf einer Kommandozeile: psql im Container liest das
 Anmeldepasswort als erste Zeile von stdin, danach das SQL.
@@ -26,6 +27,20 @@ CONTAINER = "havora-db-postgres"
 # Erste Zeile: Passwort für die Anmeldung, Rest: SQL
 SHELL = ('IFS= read -r PGPASSWORD; export PGPASSWORD; '
          'exec psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -qAtX')
+
+
+LATER = 75   # havora-core: Anbieter gerade nicht bereit, später erneut
+
+
+def podman(*args, check=False):
+    uid = pwd.getpwnam(USER).pw_uid
+    argv = ["runuser", "-u", USER, "--", "env", f"XDG_RUNTIME_DIR=/run/user/{uid}", "podman", *args]
+    return subprocess.run(argv, capture_output=True, text=True, cwd="/", check=check)
+
+
+def running():
+    run = podman("container", "inspect", "-f", "{{.State.Running}}", CONTAINER)
+    return run.returncode == 0 and run.stdout.strip() == "true"
 
 
 def psql(password, sql):
@@ -79,6 +94,9 @@ def release(data):
     names = [d["name"] for d in data.get("databases", []) if d.get("engine", "postgres") == "postgres"]
     if not names:
         return
+    if not running():
+        print(f"{CONTAINER} läuft nicht, später erneut")
+        sys.exit(LATER)
     password = admin_password()
     for name in names:
         # Nur Rollen mit Kennzeichen havora: nie fremde bzw. von Hand angelegte

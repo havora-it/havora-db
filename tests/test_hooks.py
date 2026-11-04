@@ -33,6 +33,7 @@ def hooks(monkeypatch, tmp_path):
                 return value
         return 0, ""
     monkeypatch.setattr(module, "psql", psql)
+    monkeypatch.setattr(module, "running", lambda: True)
     (tmp_path / "postgres.env").write_text("POSTGRES_PASSWORD=alt\nPGPASSWORD=alt\n")
     monkeypatch.setenv("HAVORA_HOME", str(tmp_path))
     return module, calls, answers
@@ -95,3 +96,11 @@ def test_release_failure_exits(hooks, monkeypatch):
     answers["DROP DATABASE"] = (1, "kaputt")
     with pytest.raises(SystemExit, match="Datenbank synapse nicht gelöscht: kaputt"):
         run(module, monkeypatch, "release", {"module": "chat", "databases": [{"name": "synapse", "engine": "postgres"}]})
+
+
+def test_release_later_when_stopped(hooks, monkeypatch):
+    module, calls, _ = hooks
+    monkeypatch.setattr(module, "running", lambda: False)
+    with pytest.raises(SystemExit) as e:
+        run(module, monkeypatch, "release", {"module": "chat", "databases": [{"name": "synapse", "engine": "postgres"}]})
+    assert e.value.code == 75 and calls == []
