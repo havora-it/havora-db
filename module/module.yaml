@@ -26,8 +26,14 @@ datasets:
     properties: {recordsize: 16K, "com.sun:auto-snapshot:frequent": "false"}
 requires: [host]
 secrets:
-  # Superuser postgres (nur im Container und für die Verwaltung der Rollen)
-  - {name: postgres_admin, type: password}
+  # Superuser postgres (nur im Container und für die Verwaltung der Rollen);
+  # havora secret rotate setzt es per bin/hooks im laufenden PostgreSQL um
+  - {name: postgres_admin, type: password, rotate: hook}
+# havora-core >= 0.50.0: rotate (postgres_admin), release (Datenbank und
+# Rolle eines mit havora module purge entfernten Moduls löschen)
+hooks:
+  rotate: bin/hooks
+  release: bin/hooks
 healthchecks: [havora-db-postgres]
 status_checks:
   # Datenbank erreichbar, Rollen und Datenbanken der Module angelegt

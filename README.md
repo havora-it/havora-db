@@ -43,6 +43,13 @@ databases: [synapse, mas]
 
   In der Liste steht sie als dritte Spalte (`rag <passwort> vector`). Eine Erweiterung, die das Image nicht kennt (`pg_available_extensions`), steht als `FEHLER Datenbank <name>: Erweiterung …` im Journal (`havora logs db-postgres`); die übrigen Datenbanken gehen trotzdem in Betrieb. Entfernt wird eine Erweiterung nie (Daten könnten daran hängen).
 
+## Rotation und Entfernen (havora-core >= 0.50.0)
+
+`module/bin/hooks` (Python, auf dem Host als root, psql per `podman exec` im Container; Passwörter nur über stdin):
+
+- **`havora secret rotate postgres_admin`** (`rotate: hook`): `prepare` setzt das Passwort von `postgres` im laufenden PostgreSQL auf den neuen Wert (Anmeldung mit dem alten), `rollback` zurück (Anmeldung mit dem neuen, sonst dem alten). Danach rendert `apply` `postgres.env` neu und startet den Container neu. Die Passwörter `db_<name>` der Module rotieren ohne Hook: `scripts/accounts` setzt sie beim Neuladen.
+- **`havora module purge <modul>`** (`hooks.release`): löscht je Datenbank des Moduls (engine postgres) Datenbank (`WITH (FORCE)`) und Rolle, aber nur Rollen mit dem Kennzeichen `havora`. Bis dahin hatte die Rolle nach dem Abschalten nur `NOLOGIN`.
+
 ## Umstieg von havora-db 0.3.0
 
 - `apt upgrade` holt `havora-db` 0.4.0 (Übergangspaket), das `havora-postgres` (übernimmt die Dateien unter `/usr/share/havora/modules/db`, `Replaces`/`Breaks: havora-db (<< 0.4.0~)`) und `havora-valkey` nachzieht. PostgreSQL bleibt unverändert: gleiches Modul, gleicher Nutzer, gleiche Datasets und Units; `havora apply` sieht keine Änderung an der Datenbank.
