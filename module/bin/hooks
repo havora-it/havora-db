@@ -34,7 +34,8 @@ LATER = 75   # havora-core: Anbieter gerade nicht bereit, später erneut
 
 def podman(*args, check=False):
     uid = pwd.getpwnam(USER).pw_uid
-    argv = ["runuser", "-u", USER, "--", "env", f"XDG_RUNTIME_DIR=/run/user/{uid}", "podman", *args]
+    argv = ["runuser", "-u", USER, "--", "env", f"XDG_RUNTIME_DIR=/run/user/{uid}",
+            f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus", "podman", *args]
     return subprocess.run(argv, capture_output=True, text=True, cwd="/", check=check)
 
 
@@ -47,6 +48,7 @@ def psql(password, sql):
     """SQL als Superuser im Container; gibt (Exit-Code, Ausgabe) zurück."""
     uid = pwd.getpwnam(USER).pw_uid
     argv = ["runuser", "-u", USER, "--", "env", f"XDG_RUNTIME_DIR=/run/user/{uid}",
+            f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{uid}/bus",
             "podman", "exec", "-i", CONTAINER, "sh", "-c", SHELL]
     run = subprocess.run(argv, input=f"{password}\n{sql}", capture_output=True, text=True, cwd="/")
     return run.returncode, (run.stdout + run.stderr).strip()
