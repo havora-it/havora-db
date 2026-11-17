@@ -12,7 +12,7 @@ name: db
 package: havora-postgres
 # Gehört zur Basis (havora-base); aktiv, sobald das Paket installiert ist,
 # z. B. als Abhängigkeit von havora-chat
-tier: base
+tier: standard
 user: hv-db
 datasets:
   # Home: Umgebung, Liste der Datenbanken, Podman-Speicher (Images)

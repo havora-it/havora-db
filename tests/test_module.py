@@ -46,7 +46,7 @@ def parse(text):
 
 def test_module_contract():
     # Paket havora-postgres (ADR 0030), Modulname, Nutzer und Datasets wie bei havora-db
-    assert META["name"] == "db" and META["package"] == "havora-postgres" and META["tier"] == "base"
+    assert META["name"] == "db" and META["package"] == "havora-postgres" and META["tier"] == "standard"
     assert META["user"] == "hv-db" and META["requires"] == ["host"]
     datasets = {d["name"]: d.get("properties", {}) for d in META["datasets"]}
     assert datasets == {"db": {}, "db/data": {"recordsize": "16K", "com.sun:auto-snapshot:frequent": "false"}}
