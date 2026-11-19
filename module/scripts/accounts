@@ -4,7 +4,8 @@
 # ExecReload nach jeder Änderung der Liste).
 #
 # Liste in /etc/havora/databases (havora apply, templates/databases.j2):
-# Zeilen "<name> <passwort>", # für Kommentare. Je Eintrag:
+# Zeilen "<name> <passwort> [<erweiterungen>|- [<name>_runtime <passwort>]]",
+# # für Kommentare. Je Eintrag:
 # - Rolle <name> mit LOGIN und dem Passwort (scram-sha-256), Kommentar
 #   "havora" als Kennzeichen
 # - Datenbank <name>, Eigentümer die Rolle, UTF8, Sortierung C (Synapse
@@ -13,9 +14,19 @@
 #   kommt nicht in die Datenbank eines anderen
 # - Erweiterungen aus der dritten Spalte (z. B. vector für pgvector, durch
 #   Komma getrennt; module.yaml: databases mit extensions, havora-core >=
-#   0.13.0) legt der Superuser in der Datenbank an. Eine Erweiterung, die
-#   das Image nicht kennt, meldet es als FEHLER im Journal (havora logs
-#   db-postgres), ohne den Start der übrigen Datenbanken zu verhindern
+#   0.13.0) legt der Superuser in der Datenbank an ("-" für keine). Eine
+#   Erweiterung, die das Image nicht kennt, meldet es als FEHLER im Journal
+#   (havora logs db-postgres), ohne den Start der übrigen Datenbanken zu
+#   verhindern
+# - optional Laufzeitrolle <name>_runtime (module.yaml: databases mit
+#   runtime_account, havora-core >= 0.140.0): LOGIN mit eigenem Passwort,
+#   NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT,
+#   Mitgliedschaften werden entzogen, auf der Datenbank nur CONNECT (kein
+#   TEMPORARY). Sie besitzt nichts: Rechte an Tabellen, Sequenzen und
+#   Funktionen vergibt die Anwendung nach ihrer Migration mit der
+#   Eigentümerrolle <name> (z. B. Haben). So kann die laufende Anwendung
+#   keine Schutz-Trigger abschalten (ALTER TABLE … DISABLE TRIGGER braucht
+#   Eigentum)
 # Rollen mit Kennzeichen, die nicht mehr in der Liste stehen (Modul
 # abgeschaltet oder entfernt), bekommen NOLOGIN; ihre Daten bleiben.
 #
@@ -33,7 +44,7 @@ until pg_isready -h 127.0.0.1 -U postgres -q; do
 done
 
 wanted=""
-while read -r name password extensions rest; do
+while read -r name password extensions runtime runtime_password rest; do
 	case $name in '' | '#'*) continue ;; esac
 	if ! printf '%s\n' "$name" | grep -Eqx '[a-z][a-z0-9_]{0,30}'; then
 		echo "ungültiger Name in $list: $name" >&2
@@ -43,6 +54,11 @@ while read -r name password extensions rest; do
 		echo "Zeile für $name: Passwort fehlt oder Leerzeichen" >&2
 		exit 1
 	fi
+	if [ -n "$runtime" ] && { [ "$runtime" != "${name}_runtime" ] || [ -z "$runtime_password" ]; }; then
+		echo "Zeile für $name: Laufzeitrolle muss ${name}_runtime heißen und ein Passwort haben" >&2
+		exit 1
+	fi
+	[ "$extensions" != - ] || extensions=""
 	wanted="$wanted $name"
 	# Einfache Anführungszeichen für \set verdoppeln
 	pw=$(printf '%s' "$password" | sed "s/'/''/g")
@@ -69,6 +85,22 @@ SQL
 		psql -h 127.0.0.1 -U postgres -d "$name" -v ON_ERROR_STOP=1 -qAtX -c "SET client_min_messages = warning" -c "CREATE EXTENSION IF NOT EXISTS \"$ext\""
 		echo "Datenbank $name: Erweiterung $ext $(psql -h 127.0.0.1 -U postgres -d "$name" -qAtX -c "SELECT extversion FROM pg_extension WHERE extname = '$ext'")"
 	done
+	if [ -n "$runtime" ]; then
+		wanted="$wanted $runtime"
+		rpw=$(printf '%s' "$runtime_password" | sed "s/'/''/g")
+		psql_ <<SQL
+\\set name '$name'
+\\set rt '$runtime'
+\\set pw '$rpw'
+SELECT format('CREATE ROLE %I LOGIN', :'rt') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'rt') \\gexec
+ALTER ROLE :"rt" WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT PASSWORD :'pw';
+COMMENT ON ROLE :"rt" IS 'havora';
+SELECT format('REVOKE %I FROM %I', g.rolname, :'rt') FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = :'rt') \\gexec
+REVOKE ALL ON DATABASE :"name" FROM :"rt";
+GRANT CONNECT ON DATABASE :"name" TO :"rt";
+SQL
+		echo "Datenbank $name: Laufzeitrolle $runtime bereit"
+	fi
 	echo "Datenbank $name: bereit"
 done <"$list"
 

@@ -1,3 +1,16 @@
+havora-postgres (0.7.0) unstable; urgency=medium
+
+  * Laufzeitrolle <name>_runtime (module.yaml: databases mit
+    runtime_account, havora-core >= 0.140.0; Entscheidung Thorsten
+    2026-11-19 für havora-books): LOGIN mit eigenem Passwort, NOSUPERUSER
+    NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT, ohne
+    Mitgliedschaften, auf der Datenbank nur CONNECT. Tabellenrechte vergibt
+    die Anwendung nach ihrer Migration mit der Eigentümerrolle. Liste der
+    Datenbanken mit Spalten 4/5 (Erweiterungen "-" für keine); release
+    löscht die Laufzeitrolle mit; ohne Eintrag NOLOGIN wie bisher.
+
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Thu, 19 Nov 2026 12:00:00 +0100
+
 havora-postgres (0.6.0) unstable; urgency=medium
 
   * module.yaml: tier standard (Standard, ADR 0045) statt base.

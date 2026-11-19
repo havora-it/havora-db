@@ -83,6 +83,15 @@ def test_databases_file():
                                                     extensions=["vector", "pg_trgm"])]
     lines = [line for line in render("databases.j2", databases=dbs).splitlines() if not line.startswith("#")]
     assert lines == ["synapse geheim-db_synapse", "rag geheim-db_rag vector,pg_trgm"]
+    # Laufzeitrolle (havora-core >= 0.140.0): Spalten 4 und 5, ohne Erweiterungen "-"
+    dbs = [dict(DATABASES[0], name="books", secret="db_books", extensions=[], runtime_user="books_runtime",
+                runtime_secret="db_books_runtime"),
+           dict(DATABASES[1], name="rag", secret="db_rag", extensions=["vector"], runtime_user="rag_runtime",
+                runtime_secret="db_rag_runtime"),
+           dict(DATABASES[1], runtime_user=None, runtime_secret=None)]
+    lines = [line for line in render("databases.j2", databases=dbs).splitlines() if not line.startswith("#")]
+    assert lines == ["books geheim-db_books - books_runtime geheim-db_books_runtime",
+                     "rag geheim-db_rag vector rag_runtime geheim-db_rag_runtime", "mas geheim-db_mas"]
     env = render("postgres.env.j2")
     assert "POSTGRES_PASSWORD=geheim-postgres_admin" in env and "PGPASSWORD=geheim-postgres_admin" in env
 
@@ -119,7 +128,11 @@ def test_accounts_script_syntax_and_rules():
     assert "REVOKE ALL ON DATABASE" in text and "LOCALE ''C''" in text and "NOLOGIN" in text
     # Erweiterungen als Superuser in der Datenbank des Moduls, nur bekannte
     assert "pg_available_extensions" in text and 'CREATE EXTENSION IF NOT EXISTS' in text
-    assert "while read -r name password extensions rest" in text
+    assert "while read -r name password extensions runtime runtime_password rest" in text
+    # Laufzeitrolle: nichts besitzen, nichts erben, nur CONNECT
+    assert "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT" in text
+    assert "GRANT CONNECT ON DATABASE :\"name\" TO :\"rt\";" in text
+    assert "REVOKE %I FROM %I" in text and '"${name}_runtime"' in text
 
 
 def run_status(tmp_path, port, state="active", names="synapse x\nmas y\n"):

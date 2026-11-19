@@ -104,3 +104,21 @@ def test_release_later_when_stopped(hooks, monkeypatch):
     with pytest.raises(SystemExit) as e:
         run(module, monkeypatch, "release", {"module": "chat", "databases": [{"name": "synapse", "engine": "postgres"}]})
     assert e.value.code == 75 and calls == []
+
+
+def test_release_drops_runtime_role(hooks, monkeypatch, capsys):
+    """Laufzeitrolle (havora-core >= 0.140.0): nach Datenbank und Eigentümer, nur mit Kennzeichen und Namensschema."""
+    module, calls, answers = hooks
+    answers["rolname = 'books'"] = (0, "1")
+    answers["rolname = 'books_runtime'"] = (0, "1")
+    answers["rolname = 'rag'"] = (0, "1")
+    run(module, monkeypatch, "release", {"module": "books", "databases": [
+        {"name": "books", "engine": "postgres", "runtime_user": "books_runtime"},
+        {"name": "rag", "engine": "postgres", "runtime_user": "fremd"}]})
+    sql = [s for _, s in calls]
+    assert sql.index('DROP ROLE IF EXISTS "books_runtime";\n') > sql.index(
+        'DROP DATABASE IF EXISTS "books" WITH (FORCE);\nDROP ROLE IF EXISTS "books";\n')
+    assert not any("DROP" in s and "fremd" in s for s in sql)
+    out = capsys.readouterr().out
+    assert "Laufzeitrolle books_runtime gelöscht (Modul books)" in out
+    assert "Rolle fremd: nicht vorhanden bzw. nicht von havora, bleibt" in out
