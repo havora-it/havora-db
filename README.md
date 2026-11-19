@@ -43,6 +43,14 @@ databases: [synapse, mas]
 
   In der Liste steht sie als dritte Spalte (`rag <passwort> vector`). Eine Erweiterung, die das Image nicht kennt (`pg_available_extensions`), steht als `FEHLER Datenbank <name>: Erweiterung …` im Journal (`havora logs db-postgres`); die übrigen Datenbanken gehen trotzdem in Betrieb. Entfernt wird eine Erweiterung nie (Daten könnten daran hängen).
 
+- **Laufzeitrolle** (ab 0.7.0, havora-core ≥ 0.140.0, Entscheidung Thorsten 2026-11-19 für havora-books): Anwendungen, die Eigentümer (Migrationen) und Laufzeit trennen können, setzen `runtime_account: true`:
+
+  ```yaml
+  databases: [{name: books, runtime_account: true}]
+  ```
+
+  Zusätzlich zur Eigentümerrolle `books` entsteht die Rolle `books_runtime` (Passwort `db_books_runtime`, Liste: `books <passwort> - books_runtime <passwort>`, `-` = keine Erweiterungen). Rechte: `LOGIN`, `NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT`; Mitgliedschaften in anderen Rollen entzieht jeder Abgleich; auf der Datenbank nur `CONNECT` (kein `TEMPORARY`), im Schema `public` (PostgreSQL ≥ 15) kein `CREATE`. Die Rolle besitzt nichts: Tabellen-, Sequenz- und Funktionsrechte vergibt die Anwendung nach ihrer Migration mit der Eigentümerrolle (Haben ≥ 0.10.0 macht das selbst). Damit kann die laufende Anwendung Schutz-Trigger weder löschen noch mit `ALTER TABLE … DISABLE TRIGGER` abschalten; `session_replication_role` darf sie ohnehin nicht setzen. Ohne Eintrag (Schalter entfernt, Modul aus) bekommt sie `NOLOGIN`, `release` löscht sie mit.
+
 ## Rotation und Entfernen (havora-core >= 0.50.0)
 
 `module/bin/hooks` (Python, auf dem Host als root, psql per `podman exec` im Container; Passwörter nur über stdin):

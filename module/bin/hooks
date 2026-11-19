@@ -10,7 +10,8 @@ rotate (havora secret rotate, Secret postgres_admin, rotate: hook):
 release (havora module purge eines anderen Moduls):
   stdin: Ressourcen des Moduls; je Datenbank mit engine postgres
   DROP DATABASE (WITH FORCE) und DROP ROLE, aber nur Rollen mit dem
-  Kennzeichen "havora" (scripts/accounts). Läuft PostgreSQL nicht: Exit 75
+  Kennzeichen "havora" (scripts/accounts); ebenso die Laufzeitrolle
+  (runtime_user, havora-core >= 0.140.0). Läuft PostgreSQL nicht: Exit 75
   (havora-core holt es beim nächsten apply nach).
 
 Passwörter stehen nie auf einer Kommandozeile: psql im Container liest das
@@ -93,7 +94,9 @@ def rotate(data):
 
 
 def release(data):
-    names = [d["name"] for d in data.get("databases", []) if d.get("engine", "postgres") == "postgres"]
+    dbs = [d for d in data.get("databases", []) if d.get("engine", "postgres") == "postgres"]
+    names = [d["name"] for d in dbs]
+    runtime = {d["name"]: d.get("runtime_user") for d in dbs}
     if not names:
         return
     if not running():
@@ -101,14 +104,7 @@ def release(data):
         sys.exit(LATER)
     password = admin_password()
     for name in names:
-        # Nur Rollen mit Kennzeichen havora: nie fremde bzw. von Hand angelegte
-        check = ("SELECT 1 FROM pg_roles r JOIN pg_shdescription d ON d.objoid = r.oid "
-                 "AND d.classoid = 'pg_authid'::regclass "
-                 f"WHERE r.rolname = {quote_literal(name)} AND d.description = 'havora';\n")
-        code, out = psql(password, check)
-        if code != 0:
-            raise SystemExit(f"Rolle {name} nicht prüfbar: {out}")
-        if out.strip() != "1":
+        if not ours(password, name):
             print(f"Rolle {name}: nicht vorhanden bzw. nicht von havora, bleibt")
             continue
         sql = (f"DROP DATABASE IF EXISTS {quote_ident(name)} WITH (FORCE);\n"
@@ -117,6 +113,27 @@ def release(data):
         if code != 0:
             raise SystemExit(f"Datenbank {name} nicht gelöscht: {out}")
         print(f"Datenbank und Rolle {name} gelöscht (Modul {data['module']})")
+        extra = runtime.get(name)
+        if not extra:
+            continue
+        if extra != f"{name}_runtime" or not ours(password, extra):
+            print(f"Rolle {extra}: nicht vorhanden bzw. nicht von havora, bleibt")
+            continue
+        code, out = psql(password, f"DROP ROLE IF EXISTS {quote_ident(extra)};\n")
+        if code != 0:
+            raise SystemExit(f"Laufzeitrolle {extra} nicht gelöscht: {out}")
+        print(f"Laufzeitrolle {extra} gelöscht (Modul {data['module']})")
+
+
+def ours(password, role):
+    """Rolle trägt das Kennzeichen havora (scripts/accounts): nie fremde bzw. von Hand angelegte löschen."""
+    check = ("SELECT 1 FROM pg_roles r JOIN pg_shdescription d ON d.objoid = r.oid "
+             "AND d.classoid = 'pg_authid'::regclass "
+             f"WHERE r.rolname = {quote_literal(role)} AND d.description = 'havora';\n")
+    code, out = psql(password, check)
+    if code != 0:
+        raise SystemExit(f"Rolle {role} nicht prüfbar: {out}")
+    return out.strip() == "1"
 
 
 def main():
