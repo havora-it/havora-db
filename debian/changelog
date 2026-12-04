@@ -1,3 +1,12 @@
+havora-postgres (0.7.1) unstable; urgency=medium
+
+  * Valkey 9.1.4 (Sicherheitsupdate der Linie 9.1, CVE-2026-130822,
+    freehold-images #66): E2E-Hilfe tests/vm/push-images.sh kopiert den
+    Digest von 9.1.4 statt 9.1.3 nach havora-db/valkey und
+    havora-valkey/valkey (Linien-Tag 9.1).
+
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Fri, 04 Dec 2026 15:06:00 +0100
+
 havora-postgres (0.7.0) unstable; urgency=medium
 
   * Laufzeitrolle <name>_runtime (module.yaml: databases mit
