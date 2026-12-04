@@ -6,7 +6,7 @@
 set -eu
 r=${REGISTRY:-192.168.200.20}
 o="--dest-tls-verify=false --retry-times 3 --override-arch amd64 --override-os linux"
-valkey=docker://docker.io/valkey/valkey@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7
+valkey=docker://docker.io/valkey/valkey@sha256:3ab0eca823ebbf0fe352476ebac330ac9e5f14b592b9a954eab296d341e81b0e
 mariadb=docker://docker.io/library/mariadb@sha256:c4124d1afa875e47f2892edf26b482fa54f796e2f342d3717a04ca091a22a9bd
 # shellcheck disable=SC2086 # Optionen
 skopeo copy -q $o "$valkey" "docker://$r/dbsplit-e2e/havora-db/valkey:9.1"
