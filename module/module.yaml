@@ -35,6 +35,13 @@ secrets:
 # nutzen (ADR 0058 Schritt 2)
 restart:
   default: session
+  units:
+    havora-db-postgres: {class: session, busy: [transactions]}
+# Belegt-Prüfung (ADR 0058 Schritt 2, havora-core >= 0.186.0): laufende
+# Transaktionen in pg_stat_activity; liegengebliebene (idle in transaction
+# länger als 5 min) zählen nicht, Begründung in bin/busy-transactions
+busy:
+  - {id: transactions, kind: work, command: [bin/busy-transactions], timeout: "10s"}
 # havora-core >= 0.50.0: rotate (postgres_admin), release (Datenbank und
 # Rolle eines mit havora module purge entfernten Moduls löschen)
 hooks:
