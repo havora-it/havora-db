@@ -29,6 +29,12 @@ secrets:
   # Superuser postgres (nur im Container und für die Verwaltung der Rollen);
   # havora secret rotate setzt es per bin/hooks im laufenden PostgreSQL um
   - {name: postgres_admin, type: password, rotate: hook}
+# Stufe für Neustarts (ADR 0058, havora-core >= 0.185.0): wann außerhalb des
+# Wartungsfensters neu gestartet werden darf.
+# Transaktionen; dazu die Belegt-Prüfungen der Module, die die Datenbank
+# nutzen (ADR 0058 Schritt 2)
+restart:
+  default: session
 # havora-core >= 0.50.0: rotate (postgres_admin), release (Datenbank und
 # Rolle eines mit havora module purge entfernten Moduls löschen)
 hooks:
