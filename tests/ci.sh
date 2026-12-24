@@ -40,6 +40,7 @@ for f in module.yaml schema.json bin/status scripts/accounts quadlet/havora-db-p
 done
 test ! -e /usr/share/havora/modules/db/quadlet/havora-db-valkey.container
 test -x /usr/share/havora/modules/db/bin/status
+test -x /usr/share/havora/modules/db/bin/busy-transactions
 test -x /usr/share/havora/modules/db/scripts/accounts
 # Übergangspaket lässt sich entfernen, havora-postgres bleibt
 DEBIAN_FRONTEND=noninteractive apt-get remove -qq -y havora-db >/dev/null

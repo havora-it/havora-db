@@ -1,3 +1,14 @@
+havora-postgres (0.9.0) unstable; urgency=medium
+
+  * Belegt-Prüfung transactions (ADR 0058 Schritt 2, freehold-core#223):
+    bin/busy-transactions zählt laufende Transaktionen in pg_stat_activity
+    (nur Clients, ohne die eigene Abfrage); idle in transaction länger als
+    5 min gilt als liegengeblieben und zählt nicht. Ergebnis ohne Namen.
+  * restart.units: havora-db-postgres (session) mit busy transactions;
+    ausgewertet ab havora-core 0.186.0.
+
+ -- Thorsten Spille <thorsten@spille-it.de>  Thu, 24 Dec 2026 00:36:34 +0100
+
 havora-postgres (0.8.0) unstable; urgency=medium
 
   * Stufe session (ADR 0058).
